@@ -16,7 +16,7 @@ await p.goto('http://localhost:5173/?drips=0');
 await p.waitForFunction(() => window.__sim, null, { timeout: 60000 });
 await p.waitForTimeout(1500);
 console.log('load (Canal):', await film());
-for (const look of ['Swamp', 'Mud', 'Iron mud', 'Clean', 'Canal']) {
+for (const look of ['Swamp', 'Mud', 'Clean', 'Canal']) {
   await p.evaluate((t) => [...document.querySelectorAll('.rc-row button')].find((x) => x.textContent === t).click(), look);
   await p.waitForTimeout(800);
   console.log(`switched to ${look}:`, await film());
