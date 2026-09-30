@@ -1177,7 +1177,10 @@ export class WaveSim {
             // the pressed-mat spreading (filmStiff) makes it ooze out and flood
             // its own gaps within seconds instead of swirling (seen at coverage
             // 1, where the rafts were seeded up to 1.15).
-            float g = water > 0.5 ? 0.95 * (0.35 + 0.65 * uAmount) * field * mix(0.62, 1.0, bands) : 0.0;
+            // Coverage 0 is no scum at all (the thickness floor laid rafts down
+            // in every look).
+            float g = water > 0.5 && uAmount > 0.001
+                    ? 0.95 * (0.35 + 0.65 * uAmount) * smoothstep(0.0, 0.1, uAmount) * field * mix(0.62, 1.0, bands) : 0.0;
             gl_FragColor = vec4(t.rg, g, t.a);
           }`,
         uniforms: {
