@@ -1,6 +1,6 @@
 # Water testbed
 
-A standalone three.js testbed for real-time water: bounded pools and flooded interiors, first person, near-still, turbid algae-laden water. The look aims to be physically based where it can be (energy-conserving light, measured optics, a real wave solver) and believable where cost demands. Unity 6/7 and Godot 4 are the eventual targets; nothing here depends on three.js beyond the plumbing.
+A three.js testbed for the water: bounded pools and flooded interiors, first person, near-still, turbid algae-laden water. The look aims to be physically based where it can be (energy-conserving light, measured optics, a real wave solver) and believable where cost demands. Unity 6/7 and Godot 4 are the eventual targets; nothing here depends on three.js beyond the plumbing.
 
 `CLAUDE.md` holds the project rules and the physical constraints every change is checked against. `WATER-HANDOFF.md` and `principles.md` hold the research and design notes.
 
