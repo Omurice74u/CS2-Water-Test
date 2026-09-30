@@ -220,7 +220,17 @@ const drawVert = /* glsl */ `
     float cr = cos(p.z), sr = sin(p.z);
     vec2 xz = p.xy + vec2(local.x * cr - local.y * sr, local.x * sr + local.y * cr);
     vec2 uv = xz / uPoolSize + 0.5;
-    float h = hWater(xz);
+    // A leaf is flat segments (1/8 of it each way); where one spans a sharp
+    // crest of the water mesh (the steep fold round a leg's crater), its
+    // straight edge passed under the crest (up to 10 mm, measured). Each
+    // vertex sits on the highest water within half a segment of it, so every
+    // segment clears the crests it spans; the extra float is a few mm at most
+    // and only where the water folds.
+    vec2 ext = dExt(p.w);
+    vec2 ax = vec2(cr, sr) * (0.5 * ext.x / 8.0);
+    vec2 ay = vec2(-sr, cr) * (0.5 * ext.y / 8.0);
+    float h = max(max(hWater(xz), max(hWater(xz + ax), hWater(xz - ax))),
+                  max(hWater(xz + ay), hWater(xz - ay)));
     vec2 g = vec2(hAt(uv - vec2(uTexel.x, 0.0)) - hAt(uv + vec2(uTexel.x, 0.0)),
                   hAt(uv - vec2(0.0, uTexel.y)) - hAt(uv + vec2(0.0, uTexel.y))) / (2.0 * uMPT);
     vN = normalize(vec3(g.x, 1.0, g.y));
