@@ -34,6 +34,7 @@ uniform float uShadowBias;
 #include <sun_pcss>
 
 uniform vec2 uPoolSize;        // metres
+uniform sampler2D uDebrisMask;  // debris.js: 1 where a leaf or fleck covers the water (pool uv)
 uniform vec2 uTexel;           // 1 / sim size
 uniform float uMPT;            // metres per texel
 uniform float uAmp;
@@ -475,7 +476,26 @@ void main() {
   // shadows land on the water itself, not only on the floor.
   vec3 decay = exp(-cL * pathLen);
   float bedZ = pathLen * max(-T.y, 0.05);
-  vec3 eIn = uSunColor * ((1.0 - wsFresnel(L.y)) * max(L.y, 0.0) * sunVis) + uSkyIrr * 0.934;
+  // Floating leaves shade the water under them too. The light scattered back
+  // from depth z along the refracted view entered the surface upstream along
+  // the refracted sun, so the shadow falls on the water beside the leaf,
+  // offset away from the sun: at P + (view drift - sun drift) z. Averaged
+  // over three depths spread as the scattering's weight exp(-(c/|T.y| + Kd) z)
+  // (and not below the bed), so it softens with depth, and silt, which
+  // shortens that depth, pulls it in close and sharp under the leaf.
+  float leafLit = 1.0;
+  {
+    vec3 Ts = refract(-L, vec3(0.0, 1.0, 0.0), 1.0 / 1.333);
+    vec2 drift = T.xz / max(-T.y, 0.05) - Ts.xz / max(-Ts.y, 0.05);
+    float zMean = 1.0 / (cL.g / max(-T.y, 0.05) + kdL.g);
+    float cover = 0.0;
+    for (int i = 0; i < 3; i++) {
+      float z = min(zMean * (i == 0 ? 0.3 : i == 1 ? 1.0 : 2.2), bedZ);
+      cover += textureLod(uDebrisMask, (vWorld.xz + drift * z) / uPoolSize + 0.5, 0.0).r;
+    }
+    leafLit = 1.0 - cover / 3.0;
+  }
+  vec3 eIn = uSunColor * ((1.0 - wsFresnel(L.y)) * max(L.y, 0.0) * sunVis * leafLit) + uSkyIrr * 0.934;
   vec3 bodyLight = rrsL * eIn;
   vec3 body = bed * decay + bodyLight * (1.0 - decay * exp(-kdL * bedZ));
 

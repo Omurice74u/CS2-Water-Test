@@ -757,6 +757,7 @@ async function main() {
   // Floating leaves and flecks (debris.js).
   const debris = createDebris(renderer, { poolW: POOL_W, poolD: POOL_D, waterU, sim, posts: postData, count: params.debris });
   scene.add(debris.mesh);
+  waterU.uDebrisMask = { value: debris.mask };   // leaf shadows on the water body
   window.__debris = { debris, camera, POOL_W, POOL_D };   // for scripts/leafclick.mjs
   const debrisLegs = () => [...sim.pressure.values()].slice(0, 4).map((s) => ({ x: s.pos[0], z: s.pos[1], r: s.radius, presence: s.presence }));
 
