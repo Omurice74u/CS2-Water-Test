@@ -79,7 +79,10 @@ const REFLECTION_MODES = { 'Probe': 0, 'Planar + probe': 1 };
 // rather than scattering is most of its attenuation.
 const ALGAE_SHAPE = [1.2, 1.0, 1.5];   // c relative to green: algae and organics take blue and red
 const LOOKS = {
-  Canal: { secchi: 0.35, backscatter: 0.02, chop: 0.42, organics: 1, attenShape: ALGAE_SHAPE, scatterShare: 0.8,
+  // Canal (reference/Videos/frames3, a sunlit algae pond): algae plus fine
+  // sediment, so mostly scattering, bb/b 0.035; red absorbed only a little
+  // more than green. Sends back ~5% green, 3% red, 1% blue: olive-khaki.
+  Canal: { secchi: 0.35, backscatter: 0.035, chop: 0.42, organics: 1, attenShape: [1.05, 1.0, 1.4], scatterShare: 0.9,
     scum: 0, oil: 350, debris: 400, sim: { siltStir: 400, siltPuff: 150 } },
   Clean: { secchi: 12, backscatter: 0.01, chop: 0.3, organics: 0, attenShape: [3.0, 1.0, 0.75], scatterShare: 0.4,
     scum: 0, oil: 0, debris: 0, sim: { siltStir: 0, siltPuff: 0 } },   // a clean floor has no loose sediment
