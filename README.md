@@ -83,6 +83,7 @@ Performance (now ~5.8 ms frame, ~3.7 ms water system; target 2 ms):
 | `scripts/filmdrift.mjs` | How fast the algae scum drifts with nobody wading, by density (reads the flow-carried coordinates) |
 | `scripts/wadetest.mjs <label> "<params>" [speed]` | A straight wade in world coordinates seen from a low camera (any camera works), for comparing wade styles in the final render |
 | `scripts/lookfilm.mjs` | The algae film each look lays down, at load and after switching with the look buttons (only Swamp should have any) |
+| `scripts/filmclear.mjs [speed] [params]` | How well one straight wade at a given speed clears full-coverage Swamp scum (concentration, share torn open, turbulence after) |
 | `scripts/timeseries.mjs`, `scripts/zoom.mjs`, `scripts/sample.mjs` | Luminance over time, captures while the camera moves, pixel sampling |
 
 `Test Sessions/` holds recorded sessions that reproduced past bugs; replay them after sim changes.

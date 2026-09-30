@@ -177,7 +177,7 @@ export class WaveSim {
       foamSpread: 0.0005,    // m^2/s: foam rafts spreading apart (a packed patch widens ~5 cm in 2 s)
       foamCollapse: 1.5,     // s: packed froth collapses to lace (df/dt = -f^2 / this at full cover)
       wakeFollow: 0.4,       // share of a leg's velocity its near wake is dragged along at
-      filmClear: 0.05,       // m: churned water pushes film away at -this x grad(u') (u' ~ 0.25 m/s in a wake: ~0.1 m/s)
+      filmClear: 0.15,       // m: churned water pushes film away at -this x grad(u'); 0.05 left a fast (4-10 m/s) wade's path only thinned (scripts/filmclear.mjs)
       driftLeak: 1.0,        // s: surface velocity the waves don't sustain leaks away over this
       eddyStir: 1.0,         // rms stirring speed of the eddies, x u' (eddy.frag.glsl)
       largeEddy: 0.3,        // m: the slow eddies a wake leaves turning for seconds
@@ -326,7 +326,7 @@ export class WaveSim {
         uPressureVel: fu0.uPressureVel,
         uPressureCount: fu0.uPressureCount,
         uWakeFollow: { value: 0.4 },
-        uFilmClear: { value: 0.05 },
+        uFilmClear: { value: 0.15 },
         uFilmGrip: { value: 0.15 },
         uDriftLeak: { value: 1.0 },
         uEddy: { value: 0.08 },
