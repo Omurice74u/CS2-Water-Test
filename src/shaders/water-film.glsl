@@ -9,7 +9,7 @@
 // instead of sitting still under it. Thresholding the equalised marbling at
 // 1 - c covers exactly the fraction c.
 
-uniform sampler2D uFilmDetail;   // film.js createScumDetail: R marbling (uniform 0-1), G scum density, B pale flakes, A seams
+uniform sampler2D uFilmDetail;   // film.js createScumDetail: R marbling (uniform 0-1), G scum density (0 in torn holes), B pale flakes, A flake outlines
 uniform float uFilmTile;         // m per repeat
 uniform float uFilmPeriod;       // s: flow-map phase period (film, oil)
 uniform float uFoamPeriod;       // s: the foam's (shorter: it moves faster)
@@ -86,6 +86,7 @@ const vec3 WF_R_FRESH = vec3(0.16, 0.22, 0.04);   // fresher, greener patches
 const float WF_SX = 1.8;                          // optical thickness per unit of concentration x density
 float wfCavity = 0.0;
 float wfFlake = 0.0;             // pale flakes (set by wfFilm)
+float wfOutline = 0.0;           // darker lines around the flakes (set by wfFilm)
 vec3 wfTint = vec3(0.5);         // colour-variation fields (see wfFilm)
 float wfFilm(vec2 xz, float c, vec2 flow, out vec2 slope, out float depth, out float grain) {
   slope = vec2(0.0);
@@ -117,10 +118,10 @@ float wfFilm(vec2 xz, float c, vec2 flow, out vec2 slope, out float depth, out f
   // pale flakes for the colour.
   float dens = wfBlend(s0.g, s1.g, wa, wb);
   float flake = clamp((wa * s0.b + wb * s1.b) / max(wa * wa + wb * wb, 0.5), 0.0, 1.0);
-  float seam = clamp((wa * s0.a + wb * s1.a) / max(wa * wa + wb * wb, 0.5), 0.0, 1.0);
+  float outline = clamp((wa * s0.a + wb * s1.a) / max(wa * wa + wb * wb, 0.5), 0.0, 1.0);
   float open = 1.0 - smoothstep(0.4, 1.1, c);                 // thin scum: grainier, more torn
   float w = mix(1.0, 0.25 + 1.5 * dens, mix(0.55, 0.9, open));
-  w = (w + 0.6 * flake) * (1.0 - mix(0.5, 0.9, open) * seam);
+  w = (w + 0.6 * flake) * (1.0 - 0.25 * outline);
   w *= mix(0.85, 1.15, clamp(d, 0.0, 1.0));
   // Tearing (reference/cs2 algea: the crisp hole a wading leg leaves): a
   // scum mat holds together, so stretched thin it doesn't thin evenly but
@@ -128,13 +129,14 @@ float wfFilm(vec2 xz, float c, vec2 flow, out vec2 slope, out float depth, out f
   // up a little at the rim. Below ~15% of a full cover it's open; the edge
   // follows the scum's own grain (not the smooth contour of c) and is
   // antialiased over a pixel.
-  float tear = c + 0.12 * (dens - 0.5) + 0.06 * (clamp(d, 0.0, 1.0) - 0.5) - 0.2 * seam * open;
+  float tear = c + 0.12 * (dens - 0.5) + 0.06 * (clamp(d, 0.0, 1.0) - 0.5);
   const float C_TEAR = 0.15;
   float te = max(fwidth(tear), 0.004);
   float cover = smoothstep(C_TEAR - te, C_TEAR + te, tear);
   float rim = exp(-pow((tear - C_TEAR - 0.04) / 0.035, 2.0));
   w *= cover * (1.0 + 0.5 * rim);
   wfFlake = flake;
+  wfOutline = outline * cover;
   wfTint.z = dens;
   depth = d;
   return w;

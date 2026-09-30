@@ -337,7 +337,7 @@ export function createClumpDetail() {
 //   R  the marbling (createFilmDetail's R), unchanged
 //   G  scum density 0-1: soft clumps of a few cm made of 3-6 mm grains
 //   B  pale flakes and strands (0-1): thicker, lighter bits of scum
-//   A  seams (0-1): thin cracks between clumps where water shows through
+//   A  outlines (0-1): thin darker lines around the flakes
 // Over the same FILM_TILE (2.4 m) at 2048 texels (~1.2 mm), mipmapped and
 // periodic, so it tiles; sampled through the flow-carried coordinates
 // (water-film.glsl), which stretch and fold it with the water.
@@ -442,11 +442,12 @@ export function createScumDetail(renderer, filmDetail) {
         float cluster = fbm(u, vec2(5.0), 3, 71.0);
         float area = smoothstep(0.5, 0.66, cluster);
         float flakes = smoothstep(0.62 - 0.05 * area, 0.66 - 0.05 * area, ff) * area;
-        float fwv = 0.01;
-        float seam = (1.0 - smoothstep(0.0, fwv, abs(ff - 0.6))) * area * (1.0 - flakes);
-        // A few torn holes, bigger, where the scum has parted.
+        // Outline ~3-4 mm wide (wide enough to survive the first mips).
+        float fwv = 0.022;
+        float seam = (1.0 - smoothstep(0.3 * fwv, fwv, abs(ff - 0.6 + 0.05 * area))) * area * (1.0 - flakes);
+        // A few torn holes, bigger, where the scum has parted: no scum at all.
         float holes = smoothstep(0.72, 0.75, fbm(u + 0.01 * wq, vec2(36.0), 3, 101.0)) * area;
-        seam = max(seam, holes);
+        density *= 1.0 - holes;
         gl_FragColor = vec4(texture2D(uBase, u).r, density, flakes, seam);
       }`,
     uniforms: { uBase: { value: filmDetail } },

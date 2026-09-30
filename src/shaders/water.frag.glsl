@@ -287,6 +287,7 @@ void main() {
     vec3 rInf = mix(WF_R_SCUM, WF_R_FRESH, 0.5 * smoothstep(0.55, 0.9, wfTint.x)) * mix(0.9, 1.08, wfTint.z)
               * mix(1.0, 0.85, clamp(tr.b - 1.0, 0.0, 1.0));
     rInf = mix(rInf, vec3(0.36, 0.32, 0.15), 0.6 * wfFlake);     // pale flakes and strands
+    rInf = mix(rInf, vec3(0.08, 0.07, 0.03), 0.7 * wfOutline);   // their darker outlines (older, decayed scum)
     filmT = wfLayer(WF_SX * filmC * filmW, rInf, filmR0);
   }
   // How much of what's under and reflected in the water the film hides.
