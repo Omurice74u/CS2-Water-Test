@@ -168,6 +168,7 @@ export class WaveSim {
       windDrift: 0.03,       // share of the wind speed the top millimetres move at (Wu 1975)
       filmSpread: 0.001,     // m^2/s per unit film: how fast it spreads back into open water
       filmStiff: 0.05,       // m^2/s per unit film past full cover: a pressed mat pushing back
+      filmGrip: 0.15,        // share of the wind drift a dense scum mat keeps (it's cohesive and pinned)
       siltSettle: 0.003,     // m/s: settling velocity of the stirred silt (~coarse silt): ~1 min per 0.2 m of depth
       siltStir: 400,         // g/m^3 per s per m/s: a leg dragged through the bed's silt
       siltPuff: 150,         // g/m^3 at the centre of a footfall's puff, per 0.5 N s
@@ -326,6 +327,7 @@ export class WaveSim {
         uPressureCount: fu0.uPressureCount,
         uWakeFollow: { value: 0.4 },
         uFilmClear: { value: 0.05 },
+        uFilmGrip: { value: 0.15 },
         uDriftLeak: { value: 1.0 },
         uEddy: { value: 0.08 },
       },
@@ -390,6 +392,7 @@ export class WaveSim {
         uDt: { value: 0 },
         uWindDrift: { value: new THREE.Vector2() },
         uReset: { value: new THREE.Vector2() },
+        uFilmGrip: { value: 0.15 },
         uInit: { value: 1 },
       },
     });
@@ -1046,6 +1049,7 @@ export class WaveSim {
     tu.uFoamCollapse.value = p.foamCollapse;
     tu.uWakeFollow.value = p.wakeFollow;
     tu.uFilmClear.value = p.filmClear;
+    tu.uFilmGrip.value = p.filmGrip;
     tu.uDriftLeak.value = p.driftLeak;
     tu.uEddy.value = p.eddy;
     tu.uAeration.value = this.aerationRead.texture;
@@ -1066,6 +1070,7 @@ export class WaveSim {
       cu2.uWindDrift.value.set(Math.cos(wa), Math.sin(wa)).multiplyScalar(p.windDrift * p.windSpeed);
       cu2.uReset.value.set(wrapped(0) ? 1 : 0, wrapped(0.5) ? 1 : 0);
       cu2.uInit.value = this.coordInit ? 1 : 0;
+      cu2.uFilmGrip.value = p.filmGrip;
       this.coordInit = false;
       this._render(this.coordMat, this.coordWrite);
       [this.coordRead, this.coordWrite] = [this.coordWrite, this.coordRead];

@@ -80,6 +80,7 @@ Performance (now ~5.8 ms frame, ~3.7 ms water system; target 2 ms):
 | `scripts/maskflicker.mjs` | Tracks drifting flecks and measures how steady each one's shadow is in the light mask frame to frame (blinking shows as vanish/appear events) |
 | `scripts/leafoverlap.mjs ["Test Sessions/<file>.json"]` | Counts overlapping leaves/flecks (contact capsules) at spawn and during a replay (or 20 s of breeze) |
 | `scripts/guitest.mjs` | GUI regression: preset buttons, reset, session settings, remembered folders, URL overrides, console errors |
+| `scripts/filmdrift.mjs` | How fast the algae scum drifts with nobody wading, by density (reads the flow-carried coordinates) |
 | `scripts/timeseries.mjs`, `scripts/zoom.mjs`, `scripts/sample.mjs` | Luminance over time, captures while the camera moves, pixel sampling |
 
 `Test Sessions/` holds recorded sessions that reproduced past bugs; replay them after sim changes.

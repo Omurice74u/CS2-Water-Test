@@ -1199,6 +1199,7 @@ async function main() {
   fFilm.add(params, 'scum', 0, 1, 0.05).name('amount (reseeds)').onChange((v) => sim.seedFilm(v));
   fFilm.add(sim.params, 'filmSpread', 0, 0.01, 0.0005).name('spreading (m2/s)');
   fFilm.add(sim.params, 'filmStiff', 0, 0.1, 0.005).name('stiffness (m2/s)');
+  fFilm.add(sim.params, 'filmGrip', 0, 1, 0.05).name('wind grip on dense scum');
   fFilm.add(waterU.uFilmDamp, 'value', 0, 1, 0.05).name('calms chop');
 
   const fWater = gui.addFolder('Water optics');

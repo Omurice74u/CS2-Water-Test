@@ -26,6 +26,7 @@ uniform float uDt;
 uniform vec2 uWindDrift;        // m/s: the wind's drag on the top millimetres
 uniform vec2 uReset;            // 1 where layer A / B resets this step
 uniform float uInit;            // 1: start both layers at the identity
+uniform float uFilmGrip;        // share of the wind drift a dense scum mat keeps (transport.frag.glsl)
 
 #include <water_eddy>
 
@@ -43,7 +44,11 @@ void main() {
   // stirring (v = (dpsi/dz, -dpsi/dx) from the four corners).
   float p00 = eddyPsi(c), p10 = eddyPsi(c + ivec2(1, 0)), p01 = eddyPsi(c + ivec2(0, 1)), p11 = eddyPsi(c + ivec2(1, 1));
   vec2 stir = vec2((p01 + p11) - (p00 + p10), -((p10 + p11) - (p00 + p01))) / (2.0 * uTexelM);
-  vec2 v = texelFetch(uTransport, c, 0).rg + uWindDrift + stir;
+  // The wind's share reduced for a dense mat, as the scum itself moves
+  // (transport.frag.glsl filmMobility).
+  float g = texelFetch(uTransport, c, 0).b;
+  float mob = mix(1.0, uFilmGrip, smoothstep(0.3, 0.9, g));
+  vec2 v = texelFetch(uTransport, c, 0).rg + uWindDrift * mob + stir;
   vec2 from = uv - v * uDt / uPoolSize;
   vec4 prev = texture(uCoords, from);
   vec4 o = prev;
