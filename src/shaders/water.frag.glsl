@@ -206,15 +206,16 @@ float linDepth(float d) {
   return (2.0 * uNear * uFar) / (uFar + uNear - z * (uFar - uNear));
 }
 
-float sunVisibility(vec3 wp) {
+float sunVisibilityN(vec3 wp, int nSearch, int nFilter, float phiOffset) {
   vec4 sc = uSunShadowMatrix * vec4(wp, 1.0);
   vec3 c = sc.xyz / sc.w;
   if (c.x < 0.0 || c.x > 1.0 || c.y < 0.0 || c.y > 1.0 || c.z > 1.0) return 1.0;
   c.z += uShadowBias;
   // The sun's penumbra, widening with distance from the occluder (sun-pcss.glsl).
-  // Light tap counts: the shadow on the water body is softened by the scattering under it.
-  return sunPcssN(uSunShadow, c, vec3(0.0, 1.0, 0.0), sunIGN(gl_FragCoord.xy) * 6.2831853, 4, 6);
+  return sunPcssN(uSunShadow, c, vec3(0.0, 1.0, 0.0), (sunIGN(gl_FragCoord.xy) + phiOffset) * 6.2831853, nSearch, nFilter);
 }
+// At the surface (the glint, film, foam): light tap counts.
+float sunVisibility(vec3 wp) { return sunVisibilityN(wp, 4, 6, 0.0); }
 
 // Parallax-corrected probe lookup against the courtyard's bounds, so wall
 // reflections line up with the walls instead of sliding with the camera.
@@ -476,14 +477,15 @@ void main() {
   // shadows land on the water itself, not only on the floor.
   vec3 decay = exp(-cL * pathLen);
   float bedZ = pathLen * max(-T.y, 0.05);
-  // Floating leaves shade the water under them too. The light scattered back
-  // from depth z along the refracted view entered the surface upstream along
-  // the refracted sun, so the shadow falls on the water beside the leaf,
-  // offset away from the sun: at P + (view drift - sun drift) z. Averaged
-  // over three depths spread as the scattering's weight exp(-(c/|T.y| + Kd) z)
-  // (and not below the bed), so it softens with depth, and silt, which
-  // shortens that depth, pulls it in close and sharp under the leaf.
-  float leafLit = 1.0;
+  // Shadows on the water body (pillars, walls, floating leaves). The light
+  // scattered back from depth z along the refracted view entered the surface
+  // upstream along the refracted sun, so a shadow falls on the water offset
+  // away from the sun: at P + (view drift - sun drift) z. Averaged over three
+  // depths spread as the scattering's weight exp(-(c/|T.y| + Kd) z) (and not
+  // below the bed), so it softens with depth; silt and mud, which shorten
+  // that depth, keep it crisp and in place (reference/Videos/frames2 00121).
+  // The surface's own sunVis stays for what lies on it (glint, film, foam).
+  float bodySun = sunVis;
   {
     vec3 Ts = refract(-L, vec3(0.0, 1.0, 0.0), 1.0 / 1.333);
     vec2 drift = T.xz / max(-T.y, 0.05) - Ts.xz / max(-Ts.y, 0.05);
@@ -493,9 +495,15 @@ void main() {
       float z = min(zMean * (i == 0 ? 0.3 : i == 1 ? 1.0 : 2.2), bedZ);
       cover += textureLod(uDebrisMask, (vWorld.xz + drift * z) / uPoolSize + 0.5, 0.0).r;
     }
-    leafLit = 1.0 - cover / 3.0;
+    // Pillars and walls from the shadow map, at two depths only (each lookup
+    // costs ~0.05 ms): the shallowest sits nearly at the surface, so the
+    // surface's own visibility stands in for it; the two deeper ones merge
+    // into one lookup at their mean depth.
+    vec2 at = vWorld.xz + drift * min(1.6 * zMean, bedZ);
+    float deep = (uCostOff & 8) != 0 ? 1.0 : sunVisibilityN(vec3(at.x, vWorld.y, at.y), 2, 4, 0.5);
+    bodySun = (sunVis + 2.0 * deep) / 3.0 * (1.0 - cover / 3.0);
   }
-  vec3 eIn = uSunColor * ((1.0 - wsFresnel(L.y)) * max(L.y, 0.0) * sunVis * leafLit) + uSkyIrr * 0.934;
+  vec3 eIn = uSunColor * ((1.0 - wsFresnel(L.y)) * max(L.y, 0.0) * bodySun) + uSkyIrr * 0.934;
   vec3 bodyLight = rrsL * eIn;
   vec3 body = bed * decay + bodyLight * (1.0 - decay * exp(-kdL * bedZ));
 
