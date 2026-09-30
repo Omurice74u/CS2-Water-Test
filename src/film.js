@@ -441,10 +441,16 @@ export function createScumDetail(renderer, filmDetail) {
         float ff = mix(ffS, ffL, smoothstep(0.35, 0.65, fbm(u, vec2(9.0), 2, 87.0)));
         float cluster = fbm(u, vec2(5.0), 3, 71.0);
         float area = smoothstep(0.5, 0.66, cluster);
-        float flakes = smoothstep(0.62 - 0.05 * area, 0.66 - 0.05 * area, ff) * area;
+        // Soft, uneven edges and grain inside (not flat fills: that read as a
+        // cartoon), varying from flake to flake.
+        float flakes = smoothstep(0.59 - 0.05 * area, 0.68 - 0.05 * area, ff) * area
+                     * mix(0.45, 1.0, grains) * mix(0.6, 1.0, fbm(u, vec2(160.0), 2, 131.0));
         // Outline ~3-4 mm wide (wide enough to survive the first mips).
         float fwv = 0.022;
         float seam = (1.0 - smoothstep(0.3 * fwv, fwv, abs(ff - 0.6 + 0.05 * area))) * area * (1.0 - flakes);
+        // Broken into fragments of varying strength: real scum has no clean
+        // outlines, only darker scraps along some flake edges.
+        seam *= smoothstep(0.45, 0.7, fbm(u, vec2(120.0), 3, 141.0));
         // A few torn holes, bigger, where the scum has parted: no scum at all.
         float holes = smoothstep(0.72, 0.75, fbm(u + 0.01 * wq, vec2(36.0), 3, 101.0)) * area;
         density *= 1.0 - holes;
