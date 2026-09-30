@@ -121,12 +121,21 @@ float legs(vec2 x) {
 // rho u'^2: in head, q / g. Two sizes, the energy-carrying eddy and half of
 // it, each turning over in l / u' (a few tenths of a second) and carried
 // nowhere (there's no current). Procedural: nothing repeats.
+// The turnover rate can't multiply the time directly: u' varies across the
+// pool, so neighbours' noise times drift apart as time grows, and after a
+// minute the pattern across a wake's edge repeats every half millimetre
+// (grid noise). Instead two layers run at fixed rates, the turnover at
+// u' = 0.1 and 0.6 m/s, blended by the local u' and renormalised to the
+// same rms: faster churn where the turbulence is stronger, no drift.
+float eddyLayer(vec2 x, float t) {
+  return noise3(vec3(x / uEddy, t + 3.1)) + 0.5 * noise3(vec3(x / (0.5 * uEddy), 2.0 * t + 9.7));
+}
 float eddies(vec2 x, float q) {
   if (q < 1e-6 || uTurbForcing == 0.0) return 0.0;
   float u = sqrt(q);
-  float turnover = u / uEddy;                     // 1/s
-  float n = noise3(vec3(x / uEddy, uTime * turnover + 3.1))
-          + 0.5 * noise3(vec3(x / (0.5 * uEddy), uTime * turnover * 2.0 + 9.7));
+  float w = clamp((u - 0.1) / 0.5, 0.0, 1.0);
+  float n = mix(eddyLayer(x, uTime * 0.1 / uEddy), eddyLayer(x + 37.3, uTime * 0.6 / uEddy + 5.1), w)
+          / sqrt((1.0 - w) * (1.0 - w) + w * w);
   return uTurbForcing * q / 9.81 / uAmp * n;
 }
 
