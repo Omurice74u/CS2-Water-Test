@@ -263,6 +263,8 @@ async function main() {
     impactMomentum: 0.17,      // N s, down, on planting
     liftMomentum: 0.07,        // N s, up, on lifting: slower, and a leg drawn out along its length drags less
     wadeRadius: 0.06,          // a leg (calf) standing in the water: its wake comes from its speed
+    wadeStyle: 'Wade',         // Wade: the leg chases the pointer at up to wadeMaxSpeed; Free: it sticks to the pointer
+    wadeMaxSpeed: 1.3,         // m/s: a brisk wade (a leg can't be pushed through water much faster)
     wadeDepth: 0,              // any dimple it holds when still (a leg holds none)
     openingDrops: true,
     profile: false,            // GPU timings per section, overlay bottom left
@@ -1074,9 +1076,35 @@ async function main() {
     wadeTo(p);
   });
 
+  // Wade style. Free: the leg is wherever the pointer is, at any speed; a
+  // flick drags it faster than any leg moves through water, and the wake
+  // pinches into a spike with a chain of rings down it (and the water
+  // wobbles like jelly). Wade: the leg chases the pointer at up to
+  // wadeMaxSpeed (a brisk wade), so a fast flick makes it lag and the wake
+  // opens into a V of chevrons, as a leg pushed through water does.
+  let legPos = null;
+  let legTarget = null;
   function wadeTo(p) {
-    if (!p) { sim.releasePressure('wade', params.liftMomentum); return; }
-    sim.setPressure('wade', p.x, p.z, params.wadeRadius, params.wadeDepth);
+    if (!p) {
+      legPos = null;
+      legTarget = null;
+      sim.releasePressure('wade', params.liftMomentum);
+      return;
+    }
+    if (params.wadeStyle === 'Free' || !legPos) {
+      legPos = p.clone();
+      sim.setPressure('wade', p.x, p.z, params.wadeRadius, params.wadeDepth);
+    }
+    legTarget = p.clone();
+  }
+  // Each frame, before the sim steps: move the leg toward the pointer.
+  function advanceLeg(dt) {
+    if (params.wadeStyle === 'Free' || !legPos || !legTarget) return;
+    const d = legTarget.clone().sub(legPos);
+    const len = d.length();
+    const step = params.wadeMaxSpeed * dt;
+    if (len > step) legPos.addScaledVector(d, step / len); else legPos.copy(legTarget);
+    sim.setPressure('wade', legPos.x, legPos.z, params.wadeRadius, params.wadeDepth);
   }
 
   // Replay: events [t, k, x, z] with their original spacing (k: d down, m move, u up).
@@ -1210,6 +1238,8 @@ async function main() {
   fWater.add(params, 'reflection', REFLECTION_MODES);
 
   const fWade = gui.addFolder('Wading & stirring').close();
+  buttonRow(fWade, params, 'wadeStyle', ['Wade', 'Free'], ['Wade (speed-limited)', 'Free (follows pointer)'], null, 2);
+  fWade.add(params, 'wadeMaxSpeed', 0.3, 3, 0.05).name('wade top speed (m/s)');
   fWade.add(params, 'wadeRadius', 0.03, 0.5, 0.01).name('wade radius (m)');
   fWade.add(params, 'wadeDepth', -0.5, 0, 0.005).name('wade depth');
   fWade.add(params, 'impactMomentum', 0, 3, 0.01).name('plant momentum (N s)');
@@ -1495,6 +1525,7 @@ async function main() {
         wading = false;
         wadeTo(null);
       }
+      advanceLeg(1 / 60);
       sim.update(1 / 60);
       debris.update(1 / 60, i / 60, debrisLegs());
       if (i === 0) filmSeeded = sim.measureFlow().film;
@@ -1772,6 +1803,7 @@ async function main() {
       if (_frustum.intersectsBox(poolBox)) sim.wake(); else sim.sleep();
     }
     if (!params.capture) {
+      advanceLeg(Math.min(dt, 0.1));
       sim.update(dt);
       if (!sim.asleep) debris.update(Math.min(dt, 0.05), sim.time, debrisLegs());
     }
