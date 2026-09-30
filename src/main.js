@@ -71,8 +71,8 @@ const PRESETS = {
 const CHOP_MODES = { 'Off': 0, 'Demo': 1, 'CS2': 2 };
 const REFLECTION_MODES = { 'Probe': 0, 'Planar + probe': 1 };
 
-// Turbid standing water is the target; "Clearer" is only for comparison, and
-// "Clean" is unpolluted water (no algae, film, oil, debris or silt) to
+// Turbid standing water is the target ("Canal": algae water; "Mud": mineral
+// mud), and "Clean" is unpolluted water (no algae, film, oil, debris or silt) to
 // see the underwater light (caustics, refraction) plainly. Clean water's
 // colour is pure water's: red absorbed most (~0.35/m), blue least (~0.015/m),
 // so its channel shape is the reverse of the algae water's, and absorption
@@ -81,10 +81,15 @@ const ALGAE_SHAPE = [1.2, 1.0, 1.5];   // c relative to green: algae and organic
 const LOOKS = {
   Canal: { secchi: 0.35, backscatter: 0.02, chop: 0.42, organics: 1, attenShape: ALGAE_SHAPE, scatterShare: 0.8,
     scum: 0, oil: 350, debris: 400, sim: { siltStir: 400, siltPuff: 150 } },
-  Clearer: { secchi: 1.4, backscatter: 0.02, chop: 0.3, organics: 0.3, attenShape: ALGAE_SHAPE, scatterShare: 0.8,
-    scum: 0, oil: 350, debris: 400, sim: { siltStir: 400, siltPuff: 150 } },
   Clean: { secchi: 12, backscatter: 0.01, chop: 0.3, organics: 0, attenShape: [3.0, 1.0, 0.75], scatterShare: 0.4,
     scum: 0, oil: 0, debris: 0, sim: { siltStir: 0, siltPuff: 0 } },   // a clean floor has no loose sediment
+  // Mineral mud (reference/Videos/frames2): suspended clay and iron oxides,
+  // nearly all scattering (spectrally flat), with the absorption in the blue.
+  // bb/b 0.03 is typical of mineral particles. The water sends back ~8% of
+  // red, 4% of green, 1% of blue: opaque orange in sun; in shadow that light
+  // is gone and only the sky's reflection is left. Visibility a few cm.
+  Mud: { secchi: 0.05, backscatter: 0.03, chop: 0.42, organics: 0, attenShape: [0.95, 1.0, 1.25], scatterShare: 0.9,
+    scum: 0, oil: 0, debris: 400, sim: { siltStir: 400, siltPuff: 150 } },
 };
 const HEMI_INTENSITY = 2.6;
 
@@ -1160,7 +1165,7 @@ async function main() {
     debris.seed(params.debris);
     gui.controllersRecursive().forEach((c) => c.updateDisplay());
   });
-  fWater.add(params, 'secchi', 0.1, 15, 0.01).name('Secchi depth (m)');
+  fWater.add(params, 'secchi', 0.03, 15, 0.01).name('Secchi depth (m)');
   fWater.add(params, 'backscatter', 0.005, 0.1, 0.001).name('backscatter (mud)');
   fWater.add(params, 'refraction', 0, 3, 0.01).name('refraction (x Snell)');
   fWater.add(params, 'chroma', 0, 20, 0.1).name('dispersion (x phys)');
