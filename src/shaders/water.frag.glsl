@@ -286,6 +286,7 @@ void main() {
     // fresher and greener.
     vec3 rInf = mix(WF_R_SCUM, WF_R_FRESH, 0.5 * smoothstep(0.55, 0.9, wfTint.x)) * mix(0.9, 1.08, wfTint.z)
               * mix(1.0, 0.85, clamp(tr.b - 1.0, 0.0, 1.0));
+    rInf = mix(rInf, vec3(0.36, 0.32, 0.15), 0.6 * wfFlake);     // pale flakes and strands
     filmT = wfLayer(WF_SX * filmC * filmW, rInf, filmR0);
   }
   // How much of what's under and reflected in the water the film hides.

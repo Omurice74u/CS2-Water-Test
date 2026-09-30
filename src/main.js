@@ -13,7 +13,7 @@ import { createCausticAudit } from './audit.js';
 import { createShelter } from './shelter.js';
 import { createCausticVolume, SLICE_DEPTHS, REFL_HEIGHTS } from './causticVolume.js';
 import { computeSkylight } from './skylight.js';
-import { createFilmDetail, FILM_TILE, createFoamDetail, FOAM_TILE, createClumpDetail, CLUMP_TILE } from './film.js';
+import { createFilmDetail, createScumDetail, FILM_TILE, createFoamDetail, FOAM_TILE, createClumpDetail, CLUMP_TILE } from './film.js';
 import { createDebris } from './debris.js';
 import { createTelemetry } from './telemetry.js';
 import { createProfiler } from './profiler.js';
@@ -673,7 +673,7 @@ async function main() {
     uPatchiness: { value: 1 },
     uTransport: { value: sim.transportTexture },
     uWindDrift: { value: sim.params.windDrift },
-    uFilmDetail: { value: createFilmDetail() },
+    uFilmDetail: { value: createScumDetail(renderer, createFilmDetail()) },
     uFilmTile: { value: FILM_TILE },
     uFoamDetail: { value: createFoamDetail() },
     uClumpDetail: { value: createClumpDetail() },
