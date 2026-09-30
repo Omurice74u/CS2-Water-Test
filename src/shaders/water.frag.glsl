@@ -719,9 +719,14 @@ void main() {
     float ndlF = max(dot(nFoam, L), 0.0);
     // Brightness from wfFoam: denser froth is whiter (more bubble walls
     // scatter); thin foam and lone bubbles are greyer.
-    // Cream, not pure white: the bubble walls are the pool's own water, and
-    // light in them picks up its colour (river foam goes the colour of the mud).
-    vec3 foamCol = vec3(0.56, 0.54, 0.47) * foamShade
+    // Its colour: light scattered back out of foam has crossed many bubble
+    // walls, a couple of cm of the pool's own water in all (FOAM_PATH), so it
+    // takes that water's absorption, here with the local silt: near-white
+    // cream in the algae water (reference/Videos/frames3 00049), brown in
+    // mud (frames2 00041), white in clean water.
+    const float FOAM_PATH = 0.02;
+    vec3 aHere = woA + woSiltA * siltHere;
+    vec3 foamCol = 0.58 * exp(-aHere * FOAM_PATH) * foamShade
                  * 0.31830989 * (uSunColor * (ndlF * sunVis) + uSkyIrr);
     col = mix(col, foamCol, foam);
   }
