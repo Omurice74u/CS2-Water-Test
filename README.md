@@ -26,7 +26,7 @@ Use a desktop browser on a real GPU (Edge, Chrome, Brave). Embedded preview pane
 | ` | On-screen telemetry: what the sim's shaders are doing, read off the GPU |
 | H | Save a session file (last 2 min of input + telemetry + camera + changed settings) to Downloads, for exact replay |
 
-Every setting in the panel has a ↺ reset button; "Reset all settings" is at the top. Any setting can also be set from the URL (`?secchi=1.4&look=Clean`); `view=` picks a debug view by name (`film`, `foam`, `silt`, `flow`, `oil`, `trace`, `rtrace`, `ao`, ...).
+Two panels: the water on the right (Look buttons Canal / Mud / Clean, Surface clutter, Water optics, Wading & stirring, Wet stone), lighting and wind on the left (Light, Waves & wind, Scene & camera with the camera preset buttons, Simulation (advanced), Debug & performance). Only Surface clutter and Water optics start open; each folder remembers being opened or closed. Every setting has a ↺ reset button; "Reset all settings" is at the top right. Any setting can also be set from the URL (`?secchi=1.4&look=Clean`); `view=` picks a debug view by name (`film`, `foam`, `silt`, `flow`, `oil`, `trace`, `rtrace`, `ao`, ...).
 
 ## What's in it
 
@@ -39,7 +39,7 @@ Every setting in the panel has a ↺ reset button; "Reset all settings" is at th
 
 ### Work in progress
 
-- **Algae film** is off by default (Surface clutter → "algae film (WIP)"). Its transport and wading response work; its look (clumps, colour variation, margins) is partway there. Open items: foam-film interaction (tint, shared coverage, light filtering), the water body reading very dark in the Canal look, distance roughness.
+- **Algae film** is off by default (Surface clutter → Algae film (WIP) → amount). Its transport and wading response work; its look (clumps, colour variation, margins) is partway there. Open items: foam-film interaction (tint, shared coverage, light filtering), the water body reading very dark in the Canal look, distance roughness.
 - **Next in the order of work**: light shafts (step 7), sharper caustics with a sub-grid filament layer, the pillar-caustics report.
 
 ### Future additions (not started)
@@ -79,13 +79,14 @@ Performance (now ~5.8 ms frame, ~3.7 ms water system; target 2 ms):
 | `scripts/leafclip.mjs "Test Sessions/<file>.json"` | Replays a session and measures how often and how far leaf segments dip under the drawn water (clipping) |
 | `scripts/maskflicker.mjs` | Tracks drifting flecks and measures how steady each one's shadow is in the light mask frame to frame (blinking shows as vanish/appear events) |
 | `scripts/leafoverlap.mjs ["Test Sessions/<file>.json"]` | Counts overlapping leaves/flecks (contact capsules) at spawn and during a replay (or 20 s of breeze) |
+| `scripts/guitest.mjs` | GUI regression: preset buttons, reset, session settings, remembered folders, URL overrides, console errors |
 | `scripts/timeseries.mjs`, `scripts/zoom.mjs`, `scripts/sample.mjs` | Luminance over time, captures while the camera moves, pixel sampling |
 
 `Test Sessions/` holds recorded sessions that reproduced past bugs; replay them after sim changes.
 
 ## Performance
 
-2560x1440, RTX 3060 Ti, stress scene, algae off: **~5.8 ms per frame**, of which the water system is ~3.7 ms (water shader 1.60, underwater light volume ~1.0 averaged at 768x576 slices / 448x336 grid (the finer slices remove the grid crosshatch in clean water; 512x384 saves ~0.5 ms), mirror 0.35, sim 0.48 including the stirring pass, refraction pass 0.29). Knobs in the View folder: "underwater light every N frames" (2), "refraction pass resolution" (0.5 x screen). The target is 2 ms; the ideas below list where the rest could come from.
+2560x1440, RTX 3060 Ti, stress scene, algae off: **~5.8 ms per frame**, of which the water system is ~3.7 ms (water shader 1.60, underwater light volume ~1.0 averaged at 768x576 slices / 448x336 grid (the finer slices remove the grid crosshatch in clean water; 512x384 saves ~0.5 ms), mirror 0.35, sim 0.48 including the stirring pass, refraction pass 0.29). Knobs in Debug & performance (left panel): "underwater light every N frames" (2), "refraction pass resolution" (0.5 x screen). The target is 2 ms; the ideas below list where the rest could come from.
 
 Follow-up noted: the underwater caustic pattern already fades where silt is stirred up (the unscattered share uses the local turbidity), but its forward-scatter blur width is pool-wide (listed under Future additions).
 
