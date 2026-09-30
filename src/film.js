@@ -353,7 +353,9 @@ export function createScumDetail(renderer, filmDetail) {
     wrapS: THREE.RepeatWrapping,
     wrapT: THREE.RepeatWrapping,
   });
-  rt.texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  // 4x: at 16x the six hex-tiled reads cost ~0.6 ms; the scum is soft
+  // enough that 4x looks the same at grazing angles.
+  rt.texture.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
   const mat = new THREE.ShaderMaterial({
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
     fragmentShader: /* glsl */ `

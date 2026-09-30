@@ -84,6 +84,53 @@ vec3 wfLayer(float SX, vec3 rInf, out vec3 R0) {
 const vec3 WF_R_SCUM = vec3(0.26, 0.23, 0.07);    // golden-olive scum (CS2's sunlit scum)
 const vec3 WF_R_FRESH = vec3(0.16, 0.22, 0.04);   // fresher, greener patches
 const float WF_SX = 1.8;                          // optical thickness per unit of concentration x density
+// Hex-tiling (after Mikkelsen, "Practical Real-Time Hex-Tiling", JCGT 2022;
+// our own implementation): the texture is read on a grid of hexagons, each
+// with its own random offset and rotation, and the three hexes around a
+// point are blended with barycentric weights sharpened toward the denser
+// sample, so the repeat of the tile disappears without the blur of a plain
+// crossfade. Reads use the rotated screen derivatives, so mips stay right.
+// uv in tile units; rate: hexes per tile; seed separates independent uses.
+vec2 wfHexHash(vec2 v, float seed) {
+  return vec2(wfHash(v + seed), wfHash(v + seed + 19.19));
+}
+vec4 wfHexSample(sampler2D tex, vec2 uv, float rate, float seed) {
+  vec2 st = uv * rate;
+  // Skew so the triangle grid's cells are right triangles in the unit square.
+  vec2 sk = vec2(st.x - 0.57735027 * st.y, 1.15470054 * st.y);
+  vec2 base = floor(sk);
+  vec2 f = sk - base;
+  vec2 v1, v2, v3;
+  vec3 w;
+  if (f.x + f.y < 1.0) {
+    v1 = base; v2 = base + vec2(1.0, 0.0); v3 = base + vec2(0.0, 1.0);
+    w = vec3(1.0 - f.x - f.y, f.x, f.y);
+  } else {
+    v1 = base + vec2(1.0, 1.0); v2 = base + vec2(0.0, 1.0); v3 = base + vec2(1.0, 0.0);
+    w = vec3(f.x + f.y - 1.0, 1.0 - f.x, 1.0 - f.y);
+  }
+  vec2 dx = dFdx(uv);
+  vec2 dy = dFdy(uv);
+  vec4 acc = vec4(0.0);
+  float wsum = 0.0;
+  for (int k = 0; k < 3; k++) {
+    vec2 v = k == 0 ? v1 : k == 1 ? v2 : v3;
+    float wk = k == 0 ? w.x : k == 1 ? w.y : w.z;
+    // The hex centre in tile units (unskewed), its offset and rotation.
+    vec2 centre = vec2(v.x + 0.5 * v.y, 0.8660254 * v.y) / rate;
+    vec2 h = wfHexHash(v, seed);
+    float a = 6.2831853 * h.x;
+    mat2 rot = mat2(cos(a), sin(a), -sin(a), cos(a));
+    vec2 q = rot * (uv - centre) + centre + h * 7.13;
+    vec4 smp = textureGrad(tex, q, rot * dx, rot * dy);
+    // Sharpen the weights toward the denser sample (the scum's G), so
+    // features win over each other at the seams instead of averaging.
+    float wt = pow(wk, 4.0) * (0.25 + smp.g);
+    acc += smp * wt;
+    wsum += wt;
+  }
+  return acc / max(wsum, 1e-5);
+}
 float wfCavity = 0.0;
 float wfFlake = 0.0;             // pale flakes (set by wfFilm)
 float wfOutline = 0.0;           // darker lines around the flakes (set by wfFilm)
@@ -102,8 +149,9 @@ float wfFilm(vec2 xz, float c, vec2 flow, out vec2 slope, out float depth, out f
   vec4 cc = texture(uFilmCoords, xz / uFilmPool + 0.5);
   vec2 qa = cc.xy / uFilmTile;
   vec2 qb = cc.zw / uFilmTile + 0.5;
-  vec4 s0 = texture(uFilmDetail, qa);
-  vec4 s1 = texture(uFilmDetail, qb);
+  // Hex-tiled (3 hexes per 2.4 m tile): the tile's repeat doesn't show.
+  vec4 s0 = wfHexSample(uFilmDetail, qa, 3.0, 1.7);
+  vec4 s1 = wfHexSample(uFilmDetail, qb, 3.0, 5.3);
   float wa = uFilmCoordW.x;
   float wb = uFilmCoordW.y;
   float d = wfBlend(s0.r, s1.r, wa, wb);
