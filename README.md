@@ -81,13 +81,14 @@ Performance (now ~5.8 ms frame, ~3.7 ms water system; target 2 ms):
 | `scripts/leafoverlap.mjs ["Test Sessions/<file>.json"]` | Counts overlapping leaves/flecks (contact capsules) at spawn and during a replay (or 20 s of breeze) |
 | `scripts/guitest.mjs` | GUI regression: preset buttons, reset, session settings, remembered folders, URL overrides, console errors |
 | `scripts/filmdrift.mjs` | How fast the algae scum drifts with nobody wading, by density (reads the flow-carried coordinates) |
+| `scripts/wadetest.mjs <label> "<params>" [speed]` | A straight wade in world coordinates seen from a low camera (any camera works), for comparing wade styles in the final render |
 | `scripts/timeseries.mjs`, `scripts/zoom.mjs`, `scripts/sample.mjs` | Luminance over time, captures while the camera moves, pixel sampling |
 
 `Test Sessions/` holds recorded sessions that reproduced past bugs; replay them after sim changes.
 
 ## Performance
 
-2560x1440, RTX 3060 Ti, stress scene, algae off: **~5.8 ms per frame**, of which the water system is ~3.7 ms (water shader 1.60, underwater light volume ~1.0 averaged at 768x576 slices / 448x336 grid (the finer slices remove the grid crosshatch in clean water; 512x384 saves ~0.5 ms), mirror 0.35, sim 0.48 including the stirring pass, refraction pass 0.29). Knobs in Debug & performance (left panel): "underwater light every N frames" (2), "refraction pass resolution" (0.5 x screen). The target is 2 ms; the ideas below list where the rest could come from.
+2560x1440, RTX 3060 Ti, stress scene, algae off: **~5.8 ms per frame** (6.6 ms with the algae scum on: the water shader goes 1.7 -> 2.5 ms, since the translucent scum no longer hides the reflection and refraction traces), of which the water system is ~3.7 ms (water shader 1.70, underwater light volume ~1.0 averaged at 768x576 slices / 448x336 grid (the finer slices remove the grid crosshatch in clean water; 512x384 saves ~0.5 ms), mirror 0.35, sim 0.48 including the stirring pass, refraction pass 0.29). Knobs in Debug & performance (left panel): "underwater light every N frames" (2), "refraction pass resolution" (0.5 x screen). The target is 2 ms; the ideas below list where the rest could come from.
 
 Follow-up noted: the underwater caustic pattern already fades where silt is stirred up (the unscattered share uses the local turbidity), but its forward-scatter blur width is pool-wide (listed under Future additions).
 
