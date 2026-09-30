@@ -42,6 +42,29 @@ Every setting in the panel has a ↺ reset button; "Reset all settings" is at th
 - **Algae film** is off by default (Surface clutter → "algae film (WIP)"). Its transport and wading response work; its look (clumps, colour variation, margins) is partway there. Open items: foam-film interaction (tint, shared coverage, light filtering), the water body reading very dark in the Canal look, distance roughness.
 - **Next in the order of work**: light shafts (step 7), sharper caustics with a sub-grid filament layer, the pillar-caustics report.
 
+### Future additions (not started)
+
+Look:
+- **Pillar and wall shadows on the water body**: they use the surface point's shadow; like the leaf shadows, they should be offset away from the sun along the refracted light and softened over the scattering depth (the leaf version in `water.frag.glsl` shows how).
+- **Sky-light occlusion under leaves**: a blurred leaf mask applied to the sky light, so leaves still read as floating in shade and interiors, where they cast no sun shadow.
+- **Slow silt haze**: a second, fine silt fraction (clay, organic flakes) settling 10-100x slower, leaving a faint murk for tens of minutes after the plume clears. A design choice: CLAUDE.md asks for seconds to minutes.
+- **Caustic blur from local silt**: the forward-scatter blur width is pool-wide; local silt should soften the pattern under a plume.
+- **Foam and algae film together**: tint, shared coverage, light filtering.
+- **Canal water reads very dark**; worth a check against the references.
+- **Splash spray and droplets**: fast wading could leave beads on leaves and stone (the leaf references show rain beads; a covered pool only gets them from splashes).
+
+Behaviour:
+- **Leaves still glide up to ~55 cm after a very fast wade** (slow wake eddies; `scripts/leafdrift.mjs` measures it). If it reads wrong, lower "slow wake eddies". Leaves could also clump by capillary attraction (the Cheerios effect).
+- **Vortex shedding stops abruptly** when a leg stops; shed vortices could persist as particles.
+
+Fixes:
+- **The `normals` debug view renders blank** from some cameras (seen with a recorded session's camera).
+
+Performance (now ~5.8 ms frame, ~3.7 ms water system; target 2 ms):
+- Drop the refraction pass (~0.28 ms): refract from a copy of the main pass's colour and depth.
+- Underwater light: its blur is the costliest part (~0.9 ms on frames it runs); 512x384 slices save ~0.5 ms at the cost of some grid pattern in clean water.
+- Unity port: move the stone lighting (wet darkening, biofilm, caustics, reflected light) into the deferred lighting pass.
+
 ## Tools (`scripts/`)
 
 | Script | Does |
@@ -60,7 +83,7 @@ Every setting in the panel has a ↺ reset button; "Reset all settings" is at th
 
 2560x1440, RTX 3060 Ti, stress scene, algae off: **~5.8 ms per frame**, of which the water system is ~3.7 ms (water shader 1.60, underwater light volume ~1.0 averaged at 768x576 slices / 448x336 grid (the finer slices remove the grid crosshatch in clean water; 512x384 saves ~0.5 ms), mirror 0.35, sim 0.48 including the stirring pass, refraction pass 0.29). Knobs in the View folder: "underwater light every N frames" (2), "refraction pass resolution" (0.5 x screen). The target is 2 ms; the ideas below list where the rest could come from.
 
-Follow-up noted: the underwater caustic pattern already fades where silt is stirred up (the unscattered share uses the local turbidity), but its forward-scatter blur width is pool-wide; feeding local silt into it would soften the pattern under a plume too.
+Follow-up noted: the underwater caustic pattern already fades where silt is stirred up (the unscattered share uses the local turbidity), but its forward-scatter blur width is pool-wide (listed under Future additions).
 
 ### Rendering path and where time could still come from
 

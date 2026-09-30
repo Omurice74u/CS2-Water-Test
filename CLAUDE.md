@@ -10,6 +10,9 @@
 3. Check the screenshots against the constraints below and against the images in /reference.
 4. Report which constraints pass, which fail, and what you saw. Do not report a step as done without having viewed the screenshots from that run.
 5. Never tune colors, intensities, or contrast without looking at a screenshot.
+6. Subtlety is key: start every visual term at the understated end of its plausible range and judge it at normal viewing size, not only zoomed in. Effects that stand out read as distracting (foam, leaf gloss and rim sheen all had to be pulled back). If a term only works at full strength, say so and let the user decide.
+7. Judge the look in a desktop browser (Edge), not an editor's embedded preview: the embedded one shows artifacts the real browser doesn't, and an open preview tab of the testbed skews every benchmark.
+8. Before building or judging a term, check reference/INDEX.md and view the listed references for it.
 
 ## Screenshot capture
 - Keep a script (Playwright) that opens the dev server in a real, headed browser so it renders on the GPU.
