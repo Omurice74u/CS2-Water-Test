@@ -232,6 +232,7 @@ const drawFrag = /* glsl */ `
     vec2 q = vLocal;   // -0.5..0.5
     vec3 albedo;
     float wet = 0.0;
+    vec2 crinkle = vec2(0.0);
     if (leaf) {
       float kind, stem;
       vec2 bc;
@@ -257,8 +258,17 @@ const drawFrag = /* glsl */ `
       }
       albedo *= mix(1.0, pale ? 1.25 : 0.7, vein);
       if (inside < 0.0) albedo = vec3(0.12, 0.07, 0.03);                      // stem
-      // Patches still carrying a water film: glossy.
-      wet = smoothstep(0.55, 0.75, dNoise(nq * 3.0 + 5.3));
+      // Where a water film sits (reference/Leaves): a floating leaf rides a
+      // little into the water, so ripples lap over its rim and wet a band
+      // along the edge, of uneven width; now and then a small pool in the
+      // blade. The rest dries matte.
+      float band = 0.12 + 0.18 * dNoise(nq * 4.0 + 1.3);
+      float rim = 1.0 - smoothstep(0.5 * band, band, inside);
+      float pool = 0.7 * smoothstep(0.72, 0.9, dNoise(nq * 3.0 + 5.3));
+      wet = max(rim, pool) * (0.5 + 0.5 * dNoise(nq * 20.0 + 2.9));
+      // The leaf's crinkle and vein relief, which breaks a glint on it into
+      // streaks and sparkle (for the gloss only).
+      crinkle = vec2(dNoise(nq * 16.0 + 0.5), dNoise(nq * 16.0 + 7.1)) - 0.5;
     } else {
       // Fleck: a rounded blob (husk, twig bit).
       if (length(q * vec2(1.0, 1.4)) > 0.5) discard;
@@ -271,12 +281,15 @@ const drawFrag = /* glsl */ `
     c.z += uShadowBias;
     float vis = sunPcss(uSunShadow, c, vec3(0.0, 1.0, 0.0), sunIGN(gl_FragCoord.xy) * 6.2831853);
     float ndl = max(dot(vN, L), 0.0);
-    // Gloss: broad and faint where the leaf is merely damp, a sharp water
-    // highlight on the wet patches (Schlick, F0 of water).
+    // Gloss only where a water film still sits on the leaf: a sharp glint
+    // near the sun's mirror direction, as the water's own (Schlick, F0 of
+    // water). The damp rest is matte: a broad sheen there washed every leaf
+    // out to a milky grey away from the glint.
     vec3 H = normalize(L - V);
-    float n = mix(12.0, 90.0, wet);
+    const float n = 300.0;
+    vec3 Ns = normalize(vN + 0.15 * vec3(crinkle.x, 0.0, crinkle.y));
     float F = 0.02 + 0.98 * pow(1.0 - max(dot(H, -V), 0.0), 5.0);
-    float spec = leaf ? F * (n + 8.0) * 0.0398 * pow(max(dot(vN, H), 0.0), n) : 0.0;
+    float spec = leaf ? wet * F * (n + 8.0) * 0.0398 * pow(max(dot(Ns, H), 0.0), n) : 0.0;
     vec3 col = albedo * 0.31830989 * (uSunColor * (ndl * vis) + uSkyIrr) + uSunColor * (spec * ndl * vis);
     gl_FragColor = vec4(col, 1.0);
     #include <tonemapping_fragment>
