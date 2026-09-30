@@ -6,8 +6,8 @@ dist/
 captures/
 
 # Reference photos: licensed images (Unsplash / Unsplash+), not for
-# redistribution. Keep them locally; the index of what they show is in
-# the README.
+# redistribution. Keep them locally (reference/INDEX.md lists what each
+# shows, by constraint).
 reference/
 
 *.log
