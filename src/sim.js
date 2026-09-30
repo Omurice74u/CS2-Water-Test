@@ -304,6 +304,7 @@ export class WaveSim {
         uWakeFollow: { value: 0.4 },
         uFilmClear: { value: 0.05 },
         uDriftLeak: { value: 1.0 },
+        uEddy: { value: 0.08 },
       },
     });
 
@@ -924,6 +925,7 @@ export class WaveSim {
     tu.uWakeFollow.value = p.wakeFollow;
     tu.uFilmClear.value = p.filmClear;
     tu.uDriftLeak.value = p.driftLeak;
+    tu.uEddy.value = p.eddy;
     tu.uAeration.value = this.aerationRead.texture;
     this._render(this.transportMat, this.transportWrite);
     [this.transportRead, this.transportWrite] = [this.transportWrite, this.transportRead];

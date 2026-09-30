@@ -64,6 +64,7 @@ uniform vec4 uPressureVel[4];   // xy velocity (m/s), w presence
 uniform int uPressureCount;
 uniform float uWakeFollow;      // share of a leg's velocity its near wake moves at
 uniform float uDriftLeak;       // s: time over which velocity the waves don't sustain leaks away
+uniform float uEddy;            // m: size of the energy-carrying eddies (sim.frag.glsl)
 uniform float uFilmSpread;      // m^2/s per unit Γ: spreading into open water
 uniform float uFilmStiff;       // m^2/s per unit Γ past full cover: a pressed mat pushing back
 uniform float uFilmClear;       // m: how hard churned water pushes film away (v = -k grad u')
@@ -191,7 +192,13 @@ void main() {
   // drift the real water can't hold without its level changing. Let what the
   // waves don't keep re-driving leak away (their orbital motion is re-driven
   // every step, so it's kept).
-  vec2 u = (t.rg * exp(-uDt / uDriftLeak) - 9.81 * grad * uDt) / (1.0 + uDamp);
+  // Churned water loses its surface drift much faster: the eddies mix the
+  // surface layer's momentum down into the still water below at a rate
+  // u'/l (the eddies' turnover, as the turbulence's own decay), so a wake's
+  // drift dies within a few tenths of a second where it's turbulent, and
+  // whatever floats in it stops with it rather than coasting on.
+  float leak = 1.0 / uDriftLeak + sqrt(max(texelFetch(uState, c, 0).b, 0.0)) / uEddy;
+  vec2 u = (t.rg * exp(-uDt * leak) - 9.81 * grad * uDt) / (1.0 + uDamp);
   // The legs' near wakes.
   vec2 xzCorner = (vec2(c) + 0.5) / vec2(uSize) * uPoolSize;
   for (int i = 0; i < 4; i++) {

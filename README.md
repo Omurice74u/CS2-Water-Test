@@ -50,6 +50,7 @@ Every setting in the panel has a ↺ reset button; "Reset all settings" is at th
 | `SIZE=2560x1440 scripts/bench.sh <label> "<url params>" [runs]` | GPU timer benchmark, min of N runs, per pass (`stress=1` adds a level's worth of geometry) |
 | `scripts/sequence.mjs <label> "<params>" ...` / `REPLAY=file.json scripts/sequence.mjs ...` | Frame-by-frame capture of a live wade, or of a recorded session (H key), with per-frame telemetry and a contact sheet |
 | `scripts/leafclick.mjs` | Plants a leg on a floating leaf and logs that leaf's position every frame (it should slide off, not jump). Leaves are seeded the same on every load, so sessions replay against the same layout |
+| `scripts/leafdrift.mjs "Test Sessions/<file>.json"` | Replays a session tracking every leaf; reports leaf speeds away from the legs and the longest glides (how far leaves coast once the leg has passed) |
 | `scripts/timeseries.mjs`, `scripts/zoom.mjs`, `scripts/sample.mjs` | Luminance over time, captures while the camera moves, pixel sampling |
 
 `Test Sessions/` holds recorded sessions that reproduced past bugs; replay them after sim changes.
