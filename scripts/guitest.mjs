@@ -43,7 +43,6 @@ console.log('reset:', resetOk);
 
 // H-key session: settings changed include look + preset.
 const sess = await p.evaluate(async () => {
-  const a = document.createElement;
   window.__sessCapture = null;
   const origCreate = URL.createObjectURL;
   URL.createObjectURL = (blob) => { blob.text().then((t) => { window.__sessCapture = t; }); return origCreate(blob); };
