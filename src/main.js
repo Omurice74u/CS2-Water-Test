@@ -82,15 +82,21 @@ const LOOKS = {
   // Canal (reference/Videos/frames3, a sunlit algae pond): algae plus fine
   // sediment, so mostly scattering, bb/b 0.035; red absorbed only a little
   // more than green. Sends back ~5% green, 3% red, 1% blue: olive-khaki.
+  // Silt kept moderate here (stirred less than Swamp), so the two read apart.
   Canal: { secchi: 0.35, backscatter: 0.035, chop: 0.42, organics: 1, attenShape: [1.05, 1.0, 1.4], scatterShare: 0.9,
-    scum: 0, oil: 350, debris: 400, sim: { siltStir: 400, siltPuff: 150 } },
+    scum: 0, oil: 350, debris: 400, sim: { siltStir: 250, siltPuff: 100, siltSettle: 0.003 } },
+  // Swamp: Canal's water with a deep bed of loose silt (a wade stirs up
+  // much more of it, and the finer stuff settles out slower) and an algae
+  // scum on the surface.
+  Swamp: { secchi: 0.35, backscatter: 0.035, chop: 0.42, organics: 1, attenShape: [1.05, 1.0, 1.4], scatterShare: 0.9,
+    scum: 0.7, oil: 350, debris: 400, sim: { siltStir: 700, siltPuff: 260, siltSettle: 0.0018 } },
   // Mineral mud (reference/Videos/frames2): suspended clay and iron oxides,
   // nearly all scattering (spectrally flat), with the absorption in the blue.
   // bb/b 0.03 is typical of mineral particles. The water sends back ~8% of
   // red, 4% of green, 1% of blue: opaque orange in sun; in shadow that light
   // is gone and only the sky's reflection is left. Visibility a few cm.
   Mud: { secchi: 0.05, backscatter: 0.03, chop: 0.42, organics: 0, attenShape: [0.95, 1.0, 1.25], scatterShare: 0.9,
-    scum: 0, oil: 0, debris: 400, sim: { siltStir: 400, siltPuff: 150 } },
+    scum: 0, oil: 0, debris: 400, sim: { siltStir: 400, siltPuff: 150, siltSettle: 0.003 } },
   // Mud retuned for iron oxides (hematite, goethite), which absorb green
   // much more than red: fitted to the elephant clip's sunlit water (red ~3x
   // green, linear) and its churn (green ~0.7x red); bb/b 0.05, the high end
@@ -98,9 +104,9 @@ const LOOKS = {
   // bank). Sends back ~8% red, 2.9% green, 0.9% blue: orange; foam and
   // splashes orange-brown. Kept beside Mud for comparison.
   'Iron mud': { secchi: 0.05, backscatter: 0.05, chop: 0.42, organics: 0, attenShape: [0.9, 1.0, 1.3], scatterShare: 0.86,
-    scum: 0, oil: 0, debris: 400, sim: { siltStir: 400, siltPuff: 150 } },
+    scum: 0, oil: 0, debris: 400, sim: { siltStir: 400, siltPuff: 150, siltSettle: 0.003 } },
   Clean: { secchi: 12, backscatter: 0.01, chop: 0.15, organics: 0, attenShape: [3.0, 1.0, 0.75], scatterShare: 0.4,
-    scum: 0, oil: 0, debris: 0, sim: { siltStir: 0, siltPuff: 0 } },   // a clean floor has no loose sediment
+    scum: 0, oil: 0, debris: 0, sim: { siltStir: 0, siltPuff: 0, siltSettle: 0.003 } },   // a clean floor has no loose sediment
 };
 const HEMI_INTENSITY = 2.6;
 
@@ -1198,7 +1204,7 @@ async function main() {
     sim.seedOil(params.oil, false);   // and clears the silt stirred up in the last look
     debris.seed(params.debris);
     refreshControllers();
-  }, 2);
+  }, 3);
 
   const fClutter = gui.addFolder('Surface clutter');
   const fLeaves = fClutter.addFolder('Leaves & flecks');

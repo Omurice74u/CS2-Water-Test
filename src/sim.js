@@ -166,7 +166,7 @@ export class WaveSim {
       rate: 90,              // fixed steps per second (the display blends between steps: alpha)
       substeps: 1,
       windDrift: 0.03,       // share of the wind speed the top millimetres move at (Wu 1975)
-      filmSpread: 0.001,     // m^2/s per unit film: how fast it spreads back into open water
+      filmSpread: 0.0002,    // m^2/s per unit film: how fast it spreads back into open water (a cohesive scum barely creeps; 0.001 flooded its own gaps in seconds)
       filmStiff: 0.05,       // m^2/s per unit film past full cover: a pressed mat pushing back
       filmGrip: 0.15,        // share of the wind drift a dense scum mat keeps (it's cohesive and pinned)
       siltSettle: 0.003,     // m/s: settling velocity of the stirred silt (~coarse silt): ~1 min per 0.2 m of depth
@@ -1171,7 +1171,11 @@ export class WaveSim {
             float bands = 0.5 + 0.5 * sin(dot(xz, perp) * 6.2831853 / 0.35 + 3.0 * warp);
             // The pool mask itself: the forcing pass may not have run yet.
             float water = texture(uMask, (vec2(c) + 0.5) / vec2(uSize)).r;
-            float g = water > 0.5 ? (0.35 + 0.65 * uAmount) * field * mix(0.6, 1.15, bands) : 0.0;
+            // At most 0.95: a scum at rest isn't pressed past full cover. Above 1
+            // the pressed-mat spreading (filmStiff) makes it ooze out and flood
+            // its own gaps within seconds instead of swirling (seen at coverage
+            // 1, where the rafts were seeded up to 1.15).
+            float g = water > 0.5 ? 0.95 * (0.35 + 0.65 * uAmount) * field * mix(0.62, 1.0, bands) : 0.0;
             gl_FragColor = vec4(t.rg, g, t.a);
           }`,
         uniforms: {
