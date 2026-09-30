@@ -406,6 +406,9 @@ export function createScumDetail(renderer, filmDetail) {
         }
         return vec3(d1, d2, 0.0);
       }
+      vec2 wq0(vec2 u) {
+        return vec2(fbm(u, vec2(12.0), 2, 121.0), fbm(u + 0.43, vec2(12.0), 2, 123.0)) - 0.5;
+      }
       void main() {
         vec2 u = vUv;
         vec2 id;
@@ -422,6 +425,9 @@ export function createScumDetail(renderer, filmDetail) {
         // Density: grains gathered on the clumps; between clumps sparse grains.
         float onClump = smoothstep(0.35, 0.65, clump);
         float density = clamp(mix(0.08 + 0.72 * grains, 0.35 + 0.65 * grains, onClump), 0.0, 1.0);
+        // Mid-scale lumps (~5-15 cm): what's left of the texture from standing
+        // height, once the grains have filtered away to their mean.
+        density *= mix(0.7, 1.25, fbm(u + 0.004 * wq0(u), vec2(24.0), 3, 111.0));
         // Pale flakes: irregular patches of a few cm (a warped field
         // thresholded), in some areas only; the flow stretches them into
         // strands. Each has a thin dark outline just outside it, where the
