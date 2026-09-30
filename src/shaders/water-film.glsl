@@ -133,6 +133,7 @@ vec4 wfHexSample(sampler2D tex, vec2 uv, float rate, float seed) {
 }
 float wfCavity = 0.0;
 float wfFlake = 0.0;             // pale flakes (set by wfFilm)
+float wfRidge = 0.0;             // piled scum along a torn edge (set by wfFilm)
 float wfOutline = 0.0;           // darker lines around the flakes (set by wfFilm)
 vec3 wfTint = vec3(0.5);         // colour-variation fields (see wfFilm)
 float wfFilm(vec2 xz, float c, vec2 flow, out vec2 slope, out float depth, out float grain) {
@@ -177,12 +178,18 @@ float wfFilm(vec2 xz, float c, vec2 flow, out vec2 slope, out float depth, out f
   // up a little at the rim. Below ~15% of a full cover it's open; the edge
   // follows the scum's own grain (not the smooth contour of c) and is
   // antialiased over a pixel.
-  float tear = c + 0.12 * (dens - 0.5) + 0.06 * (clamp(d, 0.0, 1.0) - 0.5);
+  // The edge follows the concentration's own shapes (the swirls), roughened
+  // only a little by the grain: with a strong grain term, the wide band of
+  // mid-thickness scum a fast swirl leaves broke up into leopard spots.
+  float tear = c + 0.04 * (dens - 0.5) + 0.02 * (clamp(d, 0.0, 1.0) - 0.5);
   const float C_TEAR = 0.15;
   float te = max(fwidth(tear), 0.004);
   float cover = smoothstep(C_TEAR - te, C_TEAR + te, tear);
-  float rim = exp(-pow((tear - C_TEAR - 0.04) / 0.035, 2.0));
-  w *= cover * (1.0 + 0.5 * rim);
+  // Ridge: the scum pushed aside piles up along the torn edge, a thicker,
+  // darker band that outlines the channel (CS2's wade holes).
+  float rim = exp(-pow((tear - C_TEAR - 0.07) / 0.06, 2.0));
+  w *= cover * (1.0 + 0.9 * rim);
+  wfRidge = rim * cover;
   wfFlake = flake;
   wfOutline = outline * cover;
   wfTint.z = dens;

@@ -285,7 +285,7 @@ void main() {
     // olive (CS2's scum; the pale scum in sebastian-schuster), in places
     // fresher and greener.
     vec3 rInf = mix(WF_R_SCUM, WF_R_FRESH, 0.5 * smoothstep(0.55, 0.9, wfTint.x)) * mix(0.9, 1.08, wfTint.z)
-              * mix(1.0, 0.85, clamp(tr.b - 1.0, 0.0, 1.0));
+              * mix(1.0, 0.72, max(clamp((tr.b - 0.9) / 0.5, 0.0, 1.0), 0.8 * wfRidge));   // pressed and piled scum: darker
     rInf = mix(rInf, vec3(0.36, 0.32, 0.15), 0.6 * wfFlake);     // pale flakes and strands
     rInf = mix(rInf, vec3(0.1, 0.09, 0.04), 0.35 * wfOutline);   // darker scraps along some flake edges (older, decayed scum)
     filmT = wfLayer(WF_SX * filmC * filmW, rInf, filmR0);
@@ -687,7 +687,13 @@ void main() {
   // plus the water body seen through it twice.
   vec3 under = body;
   if (filmC > 0.001) {
-    vec3 eFilm = uSunColor * ((1.0 - wsFresnel(L.y)) * max(L.y, 0.0) * sunVis) + uSkyIrr * 0.934;
+    // Floating leaves shade the scum right under them: it lies within
+    // millimetres of the surface, so the shadow sits just beside the leaf,
+    // offset away from the sun by the leaf's curl, and is crisp (the leaf mask).
+    vec3 TsF = refract(-L, vec3(0.0, 1.0, 0.0), 1.0 / 1.333);
+    vec2 atF = vWorld.xz - TsF.xz / max(-TsF.y, 0.05) * 0.015;   // leaves curl up ~1-2 cm at the edges
+    float leafShade = 1.0 - textureLod(uDebrisMask, atF / uPoolSize + 0.5, 0.0).r;
+    vec3 eFilm = uSunColor * ((1.0 - wsFresnel(L.y)) * max(L.y, 0.0) * sunVis * leafShade) + uSkyIrr * 0.934;
     under = body * filmT * filmT + filmR0 * 0.31830989 * eFilm;
   }
   vec3 col = under * ((1.0 - fresC) * INV_N2) + refl * fresC + glint;
@@ -719,7 +725,13 @@ void main() {
     vec3 aHere = woA + woSiltA * siltHere;
     vec3 foamCol = 0.58 * exp(-aHere * FOAM_PATH) * foamShade
                  * 0.31830989 * (uSunColor * (ndlF * sunVis) + uSkyIrr);
-    col = mix(col, foamCol, foam);
+    // Under a scum mat: air surfacing beneath it stays trapped under the
+    // mat or merges into it, so little open foam shows, and what does is
+    // seen through the scum (its colour). Without this, fast-wading lace lay
+    // over the scum as a pale cracked network (user session 14-12-47).
+    float underMat = smoothstep(0.1, 0.6, filmC);
+    foamCol = mix(foamCol, foamCol * filmT * filmT + filmR0 * 0.31830989 * (uSunColor * (ndlF * sunVis) + uSkyIrr), underMat);
+    col = mix(col, foamCol, foam * (1.0 - 0.8 * underMat));
   }
 
   if (uView == 8) { gl_FragColor = vec4(vec3(fres), 1.0); return; }

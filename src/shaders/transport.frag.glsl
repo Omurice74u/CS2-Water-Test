@@ -162,7 +162,7 @@ vec2 vFilm(ivec2 p) {
     vec4 Lv = uPressureVel[i];
     vec2 rel = xzC - L.xy;
     float d = length(rel);
-    float R = 2.5 * L.z;
+    float R = 4.5 * L.z;   // the leg and its near wake push the film aside over a few leg widths
     if (d >= R || d < 1e-4 || Lv.w <= 0.0) continue;
     v += rel / d * (Lv.w * max(length(Lv.xy), 0.3) * (1.0 - d / R));
   }
