@@ -284,11 +284,11 @@ void main() {
     // Scum, not a fresh bloom: old algae with detritus and pollen, olive-
     // khaki (CS2's scum; the pale scum in sebastian-schuster), in places
     // fresher and greener.
-    const vec3 R_SCUM = vec3(0.22, 0.21, 0.08);
+    const vec3 R_SCUM = vec3(0.26, 0.23, 0.07);   // golden olive (CS2's sunlit scum)
     const vec3 R_FRESH = vec3(0.16, 0.22, 0.04);
     vec3 rInf = mix(R_SCUM, R_FRESH, 0.5 * smoothstep(0.55, 0.9, wfTint.x)) * mix(0.9, 1.08, wfTint.z)
               * mix(1.0, 0.85, clamp(tr.b - 1.0, 0.0, 1.0));
-    float SX = 1.2 * filmC * filmW;   // translucent: density variations show
+    float SX = 1.8 * filmC * filmW;   // translucent where thin, the scum's own colour where dense
     vec3 kOverS = (1.0 - rInf) * (1.0 - rInf) / (2.0 * rInf);
     vec3 kmA = 1.0 + kOverS;
     vec3 kmB = sqrt(kmA * kmA - 1.0);
