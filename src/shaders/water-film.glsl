@@ -149,25 +149,32 @@ float wfFilm(vec2 xz, float c, vec2 flow, out vec2 slope, out float depth, out f
   // two-phase flow map (ten more reads a pixel) is gone.
   vec4 cc = texture(uFilmCoords, xz / uFilmPool + 0.5);
   vec2 qa = cc.xy / uFilmTile;
-  vec2 qb = cc.zw / uFilmTile + 0.5;
+  // Both layers read the same texture at the same place (standard flow
+  // mapping): in still water they're identical and the crossfade is
+  // invisible; in moving water they differ only by how far each has drifted,
+  // so the grain stretches smoothly instead of morphing into other specks
+  // every 5 s (the warping, once the specks drive the torn edges).
+  vec2 qb = cc.zw / uFilmTile;
   // Hex-tiled (3 hexes per 2.4 m tile): the tile's repeat doesn't show.
   vec4 s0 = wfHexSample(uFilmDetail, qa, 3.0, 1.7);
-  vec4 s1 = wfHexSample(uFilmDetail, qb, 3.0, 5.3);
+  vec4 s1 = wfHexSample(uFilmDetail, qb, 3.0, 1.7);
   float wa = uFilmCoordW.x;
   float wb = uFilmCoordW.y;
-  float d = wfBlend(s0.r, s1.r, wa, wb);
+  // Plain averages: a contrast-restoring blend of two near-identical samples
+  // would boost contrast mid-cycle and pulse.
+  float d = wa * s0.r + wb * s1.r;
   // Colour variation that moves with the mat: the marbling at larger scales,
   // ~1 m patches (x) and ~15 cm older patches (y); z is the density below.
-  wfTint.x = wfBlend(texture(uFilmDetail, qa * 0.41 + 0.13).r, texture(uFilmDetail, qb * 0.41 + 0.13).r, wa, wb);
-  wfTint.y = wfBlend(texture(uFilmDetail, qa * 5.3 + 0.57).r, texture(uFilmDetail, qb * 5.3 + 0.57).r, wa, wb);
+  wfTint.x = wa * texture(uFilmDetail, qa * 0.41 + 0.13).r + wb * texture(uFilmDetail, qb * 0.41 + 0.13).r;
+  wfTint.y = wa * texture(uFilmDetail, qa * 5.3 + 0.57).r + wb * texture(uFilmDetail, qb * 5.3 + 0.57).r;
   // The scum layer (film.js createScumDetail: grains gathered in clumps, pale
   // flakes, thin seams). Returns the density factor w (mean ~1, so the amount
   // of algae still follows the sim's concentration c); the layer's optical
   // thickness is c x w (water.frag.glsl, Kubelka-Munk). wfFlake marks the
   // pale flakes for the colour.
-  float dens = wfBlend(s0.g, s1.g, wa, wb);
-  float flake = clamp((wa * s0.b + wb * s1.b) / max(wa * wa + wb * wb, 0.5), 0.0, 1.0);
-  float outline = clamp((wa * s0.a + wb * s1.a) / max(wa * wa + wb * wb, 0.5), 0.0, 1.0);
+  float dens = wa * s0.g + wb * s1.g;
+  float flake = wa * s0.b + wb * s1.b;
+  float outline = wa * s0.a + wb * s1.a;
   float open = 1.0 - smoothstep(0.4, 1.1, c);                 // thin scum: grainier, more torn
   float w = mix(1.0, 0.25 + 1.5 * dens, mix(0.55, 0.9, open));
   w = (w + 0.6 * flake) * (1.0 - 0.25 * outline);
@@ -178,10 +185,11 @@ float wfFilm(vec2 xz, float c, vec2 flow, out vec2 slope, out float depth, out f
   // up a little at the rim. Below ~15% of a full cover it's open; the edge
   // follows the scum's own grain (not the smooth contour of c) and is
   // antialiased over a pixel.
-  // The edge follows the concentration's own shapes (the swirls), roughened
-  // only a little by the grain: with a strong grain term, the wide band of
-  // mid-thickness scum a fast swirl leaves broke up into leopard spots.
-  float tear = c + 0.04 * (dens - 0.5) + 0.02 * (clamp(d, 0.0, 1.0) - 0.5);
+  // The edge follows the scum's grain, so thinned scum breaks into loose
+  // specks and fringes that swirl with the water (the fun part; the user's
+  // favourite look). The 'leopard spots' once blamed on this were mostly
+  // fast-wading foam lace on the scum, fixed with foam under a mat.
+  float tear = c + 0.12 * (dens - 0.5) + 0.06 * (clamp(d, 0.0, 1.0) - 0.5);
   const float C_TEAR = 0.15;
   float te = max(fwidth(tear), 0.004);
   float cover = smoothstep(C_TEAR - te, C_TEAR + te, tear);

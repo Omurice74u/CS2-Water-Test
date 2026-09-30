@@ -90,7 +90,7 @@ const LOOKS = {
   // much more of it, and the finer stuff settles out slower) and an algae
   // scum on the surface.
   Swamp: { secchi: 0.35, backscatter: 0.035, chop: 0.42, organics: 1, attenShape: [1.05, 1.0, 1.4], scatterShare: 0.9,
-    scum: 0.7, oil: 350, debris: 400, sim: { siltStir: 700, siltPuff: 260, siltSettle: 0.0018 } },
+    scum: 0.9, oil: 350, debris: 400, sim: { siltStir: 700, siltPuff: 260, siltSettle: 0.0018 } },
   // Mineral mud (reference/Videos/frames2): suspended clay and iron oxides,
   // nearly all scattering (spectrally flat), absorbing in the blue and, from
   // the iron, the green. Halfway between a plain clay mud and the elephant
