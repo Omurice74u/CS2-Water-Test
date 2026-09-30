@@ -75,6 +75,7 @@ Performance (now ~5.8 ms frame, ~3.7 ms water system; target 2 ms):
 | `scripts/sequence.mjs <label> "<params>" ...` / `REPLAY=file.json scripts/sequence.mjs ...` | Frame-by-frame capture of a live wade, or of a recorded session (H key), with per-frame telemetry and a contact sheet |
 | `scripts/leafclick.mjs` | Plants a leg on a floating leaf and logs that leaf's position every frame (it should slide off, not jump). Leaves are seeded the same on every load, so sessions replay against the same layout |
 | `scripts/leafdrift.mjs "Test Sessions/<file>.json"` | Replays a session tracking every leaf; reports leaf speeds away from the legs and the longest glides (how far leaves coast once the leg has passed, and how straight: 1 = a puck's slide) |
+| `scripts/sheet.mjs <outPrefix> <cols> <thumbW> files...` | Contact sheets of any images, e.g. frames extracted from a reference video with ffmpeg |
 | `scripts/timeseries.mjs`, `scripts/zoom.mjs`, `scripts/sample.mjs` | Luminance over time, captures while the camera moves, pixel sampling |
 
 `Test Sessions/` holds recorded sessions that reproduced past bugs; replay them after sim changes.
