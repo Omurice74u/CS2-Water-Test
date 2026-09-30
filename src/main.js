@@ -220,6 +220,7 @@ async function main() {
     cloudCover: 0.45,
     skyC: 0.2,                 // ASHRAE clear-sky diffuse ratio: 0.06-0.14 clear through the year; 0.2 a hazy day
     capillary: 0,              // rms slope of sub-grid capillary ripples. 0: algae and scum films damp capillaries
+    underScale: 0.5,           // resolution of the pass refraction reads (x screen)
     causticEvery: 2,           // recompute the underwater light every N frames (1 = every frame)
     scum: 0,                   // floating algae film (WORK IN PROGRESS, off by default): share of the surface it covers, ~0.7 for a scummy pool
     filmDamp: 0.8,             // share of the chop a full film calms
@@ -925,8 +926,13 @@ async function main() {
     // Half resolution: the reflection is ripple-distorted and mip-filtered.
     mirrorRT.setSize(Math.ceil(sw / 2), Math.ceil(sh / 2));
     waterU.uMirrorRes.value.set(Math.ceil(sw / 2), Math.ceil(sh / 2));
-    underRT.setSize(sw, sh);
-    waterU.uResolution.value.set(sw, sh);
+    // Refraction reads the pool interior through turbid water (and a
+    // ripple-bent, blurred trace): its detail is lost within centimetres,
+    // so the pass needn't be full resolution (underScale, default 0.5).
+    const uw = Math.ceil(sw * params.underScale);
+    const uh = Math.ceil(sh * params.underScale);
+    underRT.setSize(uw, uh);
+    waterU.uResolution.value.set(uw, uh);
   }
   window.addEventListener('resize', resize);
   resize();
@@ -1214,6 +1220,7 @@ async function main() {
   fView.add(actions, 'topDown').name('Camera: top-down (debug)');
   fView.add(params, 'preset', ['', ...Object.keys(PRESETS)]).name('camera preset').onChange(applyPreset);
   fView.add(params, 'causticEvery', 1, 4, 1).name('underwater light every N frames');
+  fView.add(params, 'underScale', 0.25, 1, 0.05).name('refraction pass resolution').onChange(() => resize());
   const scaleCtl = { renderScale };
   fView.add(scaleCtl, 'renderScale', 0.5, 1, 0.05).name('render scale (x pixel ratio)').onChange((v) => {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2) * v);
