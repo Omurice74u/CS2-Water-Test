@@ -80,10 +80,11 @@ const REFLECTION_MODES = { 'Probe': 0, 'Planar + probe': 1 };
 const ALGAE_SHAPE = [1.2, 1.0, 1.5];   // c relative to green: algae and organics take blue and red
 const LOOKS = {
   // Canal (reference/Videos/frames3, a sunlit algae pond): algae plus fine
-  // sediment, so mostly scattering, bb/b 0.035; red absorbed only a little
-  // more than green. Sends back ~5% green, 3% red, 1% blue: olive-khaki.
-  // Silt kept moderate here (stirred less than Swamp), so the two read apart.
-  Canal: { secchi: 0.35, backscatter: 0.035, chop: 0.42, organics: 1, attenShape: [1.05, 1.0, 1.4], scatterShare: 0.9,
+  // sediment, so mostly scattering, bb/b 0.026 (darker than the pond clip,
+  // by request); red absorbed only a little more than green. Sends back
+  // ~3.6% green, 2.3% red, 0.7% blue: dark olive-khaki. Silt kept moderate
+  // here (stirred less than Swamp), so the two read apart.
+  Canal: { secchi: 0.35, backscatter: 0.026, chop: 0.42, organics: 1, attenShape: [1.05, 1.0, 1.4], scatterShare: 0.9,
     scum: 0, oil: 350, debris: 400, sim: { siltStir: 250, siltPuff: 100, siltSettle: 0.003 } },
   // Swamp: Canal's water with a deep bed of loose silt (a wade stirs up
   // much more of it, and the finer stuff settles out slower) and an algae
