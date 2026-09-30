@@ -415,6 +415,18 @@ export function createDebris(renderer, { poolW, poolD, waterU, sim, posts, count
     stepMat.uniforms.uCount.value = Math.min(n, SIDE * SIDE);
     geo.instanceCount = Math.min(n, SIDE * SIDE);
     mesh.visible = n > 0;
+    // update() stops drawing the coverage mask with no particles; clear it
+    // so the last ones' shadows don't stay on the light into the water.
+    if (n <= 0) {
+      const prev = renderer.getRenderTarget();
+      const prevClear = renderer.getClearColor(new THREE.Color());
+      const prevAlpha = renderer.getClearAlpha();
+      renderer.setClearColor(0x000000, 0);
+      renderer.setRenderTarget(maskRT);
+      renderer.clear(true, false, false);
+      renderer.setClearColor(prevClear, prevAlpha);
+      renderer.setRenderTarget(prev);
+    }
   }
 
   // One step of dt seconds. `legList`: [{x, z (pool metres from the corner), r, presence}].
