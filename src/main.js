@@ -1151,7 +1151,7 @@ async function main() {
     applyLook(k);
     // What floats is laid down anew for the look (film, oil sheen, leaves).
     sim.seedFilm(params.scum);
-    sim.seedOil(params.oil);
+    sim.seedOil(params.oil, false);   // and clears the silt stirred up in the last look
     debris.seed(params.debris);
     gui.controllersRecursive().forEach((c) => c.updateDisplay());
   });

@@ -1009,7 +1009,9 @@ export class WaveSim {
 
   // Lay down an oil sheen: patches ~1 m across, `thickness` nm at their
   // thickest, covering about a third of the surface.
-  seedOil(thickness) {
+  // keepSilt false: also clear the suspended silt (switching looks: a clean
+  // pool starts clean).
+  seedOil(thickness, keepSilt = true) {
     if (!this.oilSeedMat) {
       this.oilSeedMat = new THREE.ShaderMaterial({
         vertexShader: quadVert,
@@ -1020,6 +1022,7 @@ export class WaveSim {
           uniform ivec2 uSize;
           uniform vec2 uPoolSize;
           uniform float uThick;
+          uniform float uKeepSilt;
           #include <water_noise>
           void main() {
             ivec2 c = ivec2(gl_FragCoord.xy);
@@ -1028,7 +1031,7 @@ export class WaveSim {
             vec2 xz = (uv - 0.5) * uPoolSize;
             float n = noise3(vec3(xz / 1.0, 11.3)) * 0.7 + noise3(vec3(xz / 0.4, 5.9)) * 0.3;
             float oil = texture(uMask, uv).r > 0.5 ? uThick * smoothstep(0.1, 0.6, n) : 0.0;
-            gl_FragColor = vec4(t.r, oil, 0.0, 0.0);
+            gl_FragColor = vec4(t.r * uKeepSilt, oil, 0.0, 0.0);
           }`,
         uniforms: {
           uClutter: { value: null },
@@ -1036,6 +1039,7 @@ export class WaveSim {
           uSize: { value: new THREE.Vector2(this.width, this.height) },
           uPoolSize: { value: this.poolSize },
           uThick: { value: 0 },
+          uKeepSilt: { value: 1 },
         },
         depthTest: false,
         depthWrite: false,
@@ -1043,6 +1047,7 @@ export class WaveSim {
     }
     this.oilSeedMat.uniforms.uClutter.value = this.clutterRead.texture;
     this.oilSeedMat.uniforms.uThick.value = thickness;
+    this.oilSeedMat.uniforms.uKeepSilt.value = keepSilt ? 1 : 0;
     this._render(this.oilSeedMat, this.clutterWrite);
     [this.clutterRead, this.clutterWrite] = [this.clutterWrite, this.clutterRead];
   }

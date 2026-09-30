@@ -113,7 +113,10 @@ void main() {
     float d = length(xz - p.xy);
     float r = 1.5 * p.z;   // the disturbed bed is wider than the leg
     float w = exp(-0.5 * (d * d) / (r * r));
-    S += pv.w * w * uStirRate * (0.1 + length(pv.xy)) * uDt;
+    // Speed counted up to 2 m/s: a flailing pointer isn't a faster leg (it
+    // stirred ~3 kg/m^3, opaque mud); past a brisk wade the bed's loose silt
+    // is what limits it.
+    S += pv.w * w * uStirRate * (0.1 + min(length(pv.xy), 2.0)) * uDt;
   }
   for (int i = 0; i < MAX_PUFFS; i++) {
     if (i >= uPuffCount) break;
