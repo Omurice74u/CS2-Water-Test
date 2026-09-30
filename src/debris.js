@@ -112,7 +112,7 @@ const stepFrag = /* glsl */ `
     ivec2 c = ivec2(gl_FragCoord.xy);
     vec4 p = texelFetch(uParticles, c, 0);
     if (c.y * ${SIDE} + c.x >= uCount) { gl_FragColor = p; return; }
-    float rad = 0.5 * dSize(p.w);
+    float rad = 0.5 * dExt(p.w).x;   // the leaf's half-length, stem included
 
     // Midpoint step along the drift.
     vec2 v1 = flowAt(p.xy);
@@ -355,8 +355,10 @@ export function createDebris(renderer, { poolW, poolD, waterU, sim, posts, count
     setCount(n);
   }
 
-  // Draw mesh: one instanced quad per particle.
-  const base = new THREE.PlaneGeometry(1, 1);
+  // Draw mesh: one instanced quad per particle, subdivided near the sim's
+  // grid spacing (a 14 cm leaf spans ~9 texels) so it bends with the ripples
+  // instead of the water poking through its middle.
+  const base = new THREE.PlaneGeometry(1, 1, 8, 8);
   const geo = new THREE.InstancedBufferGeometry();
   geo.index = base.index;
   geo.setAttribute('position', base.getAttribute('position'));
