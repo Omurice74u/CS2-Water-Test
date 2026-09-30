@@ -197,6 +197,22 @@ const drawVert = /* glsl */ `
   varying vec3 vWorld;
   varying vec3 vN;
   float hAt(vec2 uv) { vec4 s = texture2D(uState, uv); return mix(s.g, s.r, uSimAlpha) * uAmp * uDisplace; }
+  // The height of the surface the water mesh actually draws: flat triangles
+  // between its vertices, one per sim cell corner (PlaneGeometry split along
+  // the (0,1)-(1,0) diagonal, u along x, v along z). The smooth height at a
+  // leaf's own vertex sits below those triangles in a trough by up to
+  // A (k dx)^2 / 8, ~5 mm under a wading wave, which put leaves under water.
+  float hWater(vec2 xz) {
+    vec2 g = (xz / uPoolSize + 0.5) / uTexel;
+    vec2 i = floor(g);
+    vec2 f = g - i;
+    float ha = hAt(i * uTexel);
+    float hb = hAt((i + vec2(0.0, 1.0)) * uTexel);
+    float hc = hAt((i + 1.0) * uTexel);
+    float hd = hAt((i + vec2(1.0, 0.0)) * uTexel);
+    return f.x + f.y <= 1.0 ? ha + f.x * (hd - ha) + f.y * (hb - ha)
+                            : hc + (1.0 - f.x) * (hb - hc) + (1.0 - f.y) * (hd - hc);
+  }
   ${LEAF_GLSL}
   void main() {
     vec4 p = texture2D(uParticles, (vec2(mod(aIndex, ${SIDE}.0), floor(aIndex / ${SIDE}.0)) + 0.5) / ${SIDE}.0);
@@ -204,7 +220,7 @@ const drawVert = /* glsl */ `
     float cr = cos(p.z), sr = sin(p.z);
     vec2 xz = p.xy + vec2(local.x * cr - local.y * sr, local.x * sr + local.y * cr);
     vec2 uv = xz / uPoolSize + 0.5;
-    float h = hAt(uv);
+    float h = hWater(xz);
     vec2 g = vec2(hAt(uv - vec2(uTexel.x, 0.0)) - hAt(uv + vec2(uTexel.x, 0.0)),
                   hAt(uv - vec2(0.0, uTexel.y)) - hAt(uv + vec2(0.0, uTexel.y))) / (2.0 * uMPT);
     vN = normalize(vec3(g.x, 1.0, g.y));
