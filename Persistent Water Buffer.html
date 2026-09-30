@@ -1,0 +1,1012 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1"><style>:root{color-scheme:light}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Persistent Water Buffer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=JetBrains+Mono:wght@400;500;700&display=swap">
+
+<style>
+:root {
+  --ground: #F1F3F7;
+  --panel: #FFFFFF;
+  --ink: #11151D;
+  --ink-2: #444D5C;
+  --ink-3: #6A7484;
+  --rule: #D1D7E1;
+  --rule-soft: #E1E6ED;
+  --accent: #26468A;
+  --warn: #9A5518;
+  --warn-bg: #FBF1E6;
+  --ch-r: #B34A2E;
+  --ch-g: #35704A;
+  --ch-b: #2B5688;
+  --ch-a: #6C4A93;
+  --code-bg: #EAEEF4;
+  --code-ink: #171C25;
+  --code-comment: #6E7A8B;
+  --shadow: 0 1px 2px rgba(17,21,29,.06), 0 8px 24px -16px rgba(17,21,29,.3);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ground: #090C11;
+    --panel: #11151B;
+    --ink: #E3E7EE;
+    --ink-2: #9EA7B5;
+    --ink-3: #757F8C;
+    --rule: #222933;
+    --rule-soft: #191F27;
+    --accent: #8FAEE8;
+    --warn: #D9A268;
+    --warn-bg: #1E1710;
+    --ch-r: #E3865F;
+    --ch-g: #72BE87;
+    --ch-b: #7CACE0;
+    --ch-a: #B295D8;
+    --code-bg: #0C1116;
+    --code-ink: #D5DCE4;
+    --code-comment: #6B7684;
+    --shadow: 0 1px 2px rgba(0,0,0,.45), 0 8px 24px -16px rgba(0,0,0,.85);
+  }
+}
+:root[data-theme="dark"] {
+  --ground: #090C11;
+  --panel: #11151B;
+  --ink: #E3E7EE;
+  --ink-2: #9EA7B5;
+  --ink-3: #757F8C;
+  --rule: #222933;
+  --rule-soft: #191F27;
+  --accent: #8FAEE8;
+  --warn: #D9A268;
+  --warn-bg: #1E1710;
+  --ch-r: #E3865F;
+  --ch-g: #72BE87;
+  --ch-b: #7CACE0;
+  --ch-a: #B295D8;
+  --code-bg: #0C1116;
+  --code-ink: #D5DCE4;
+  --code-comment: #6B7684;
+  --shadow: 0 1px 2px rgba(0,0,0,.45), 0 8px 24px -16px rgba(0,0,0,.85);
+}
+
+* { box-sizing: border-box; }
+
+body {
+  background: var(--ground);
+  color: var(--ink);
+  font-family: "Newsreader", Georgia, "Times New Roman", serif;
+  font-size: 18px;
+  line-height: 1.62;
+  -webkit-font-smoothing: antialiased;
+}
+
+.doc {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: 1.35rem;
+  padding: 0 1.25rem 6rem;
+}
+.doc > *,
+.doc > section > * { width: min(100%, 40rem); }
+.doc > .wide,
+.doc > section > .wide { width: min(100%, 58rem); }
+
+.masthead {
+  border-bottom: 1px solid var(--rule);
+  padding: 3.5rem 0 1.75rem;
+  margin-bottom: .5rem;
+}
+.kicker {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: .68rem;
+  font-weight: 500;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  margin: 0 0 1.1rem;
+}
+h1 {
+  font-family: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  font-weight: 700;
+  font-size: clamp(2.3rem, 6.6vw, 3.9rem);
+  line-height: .97;
+  letter-spacing: -.032em;
+  margin: 0 0 1.1rem;
+  text-wrap: balance;
+}
+h1 .thin { font-weight: 500; color: var(--ink-2); }
+.standfirst {
+  font-size: 1.19rem;
+  line-height: 1.55;
+  color: var(--ink-2);
+  max-width: 34rem;
+  margin: 0;
+}
+.standfirst em { color: var(--ink); font-style: italic; }
+
+.callout {
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--accent);
+  padding: 1.15rem 1.35rem;
+  font-size: .92rem;
+  line-height: 1.55;
+  color: var(--ink-2);
+  box-shadow: var(--shadow);
+}
+.callout p { margin: 0 0 .7rem; }
+.callout p:last-child { margin-bottom: 0; }
+.callout strong { color: var(--ink); font-weight: 500; }
+.callout.warn { border-left-color: var(--warn); background: var(--warn-bg); }
+.callout.warn strong { color: var(--warn); }
+
+section { display: contents; }
+
+.sechead {
+  margin: 3.2rem 0 0;
+  display: flex;
+  align-items: baseline;
+  gap: .75rem;
+}
+.sechead .num {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: .72rem;
+  font-weight: 700;
+  color: var(--accent);
+  letter-spacing: .04em;
+  flex: none;
+  padding-top: .2rem;
+}
+h2 {
+  font-family: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  font-weight: 600;
+  font-size: 1.6rem;
+  line-height: 1.16;
+  letter-spacing: -.018em;
+  margin: 0;
+  text-wrap: balance;
+}
+h3 {
+  font-family: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  font-weight: 600;
+  font-size: 1.02rem;
+  letter-spacing: -.005em;
+  margin: 1.6rem 0 -.5rem;
+  color: var(--ink);
+}
+p { margin: 0; }
+p + p { margin-top: -.2rem; }
+
+a { color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: 2px; }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 2px; }
+
+code, .mono { font-family: "JetBrains Mono", ui-monospace, "SFMono-Regular", monospace; font-size: .82em; }
+p code, li code, td code, th code, dd code {
+  background: var(--code-bg);
+  padding: .08em .34em;
+  border-radius: 3px;
+  color: var(--ink);
+}
+
+ul.plain, ol.plain { margin: 0; padding-left: 1.2rem; }
+ul.plain li, ol.plain li { margin-bottom: .45rem; }
+ul.plain li::marker, ol.plain li::marker { color: var(--ink-3); }
+ol.plain li::marker { font-family: "JetBrains Mono", monospace; font-size: .8rem; }
+
+.lede { font-size: 1.06rem; color: var(--ink-2); }
+
+.pull {
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+  padding: 1.1rem 0;
+  font-size: 1.1rem;
+  line-height: 1.5;
+  font-style: italic;
+  color: var(--ink);
+}
+.pull .who {
+  display: block;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-style: normal;
+  font-size: .68rem;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  margin-top: .7rem;
+}
+
+figure {
+  margin: 1.4rem 0 .6rem;
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  padding: 1.5rem 1.25rem 1rem;
+  box-shadow: var(--shadow);
+}
+figure svg { display: block; width: 100%; height: auto; color: var(--ink); }
+figure svg .s-accent { stroke: var(--accent); }
+figure svg .f-accent { fill: var(--accent); }
+figure svg .box-accent { fill: var(--accent); fill-opacity: .09; stroke: var(--accent); }
+figure svg .f-r { fill: var(--ch-r); }
+figure svg .s-r { stroke: var(--ch-r); }
+figure svg .f-g { fill: var(--ch-g); }
+figure svg .f-b { fill: var(--ch-b); }
+figure svg .f-a { fill: var(--ch-a); }
+figure svg .f-dim { fill: currentColor; fill-opacity: .5; }
+figcaption {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: .72rem;
+  line-height: 1.55;
+  color: var(--ink-3);
+  border-top: 1px solid var(--rule-soft);
+  padding-top: .8rem;
+  margin-top: 1.1rem;
+}
+figcaption b { color: var(--ink-2); font-weight: 700; }
+
+.tablewrap { overflow-x: auto; margin: 1.2rem 0 .4rem; }
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: .77rem;
+  line-height: 1.5;
+  min-width: 40rem;
+}
+th {
+  text-align: left;
+  font-weight: 700;
+  font-size: .65rem;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  border-bottom: 1px solid var(--rule);
+  padding: 0 1rem .6rem 0;
+  vertical-align: bottom;
+}
+td {
+  padding: .8rem 1rem .8rem 0;
+  border-bottom: 1px solid var(--rule-soft);
+  vertical-align: top;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+td:first-child { color: var(--ink); font-weight: 500; white-space: nowrap; }
+.chip { display: inline-block; width: .62rem; height: .62rem; border-radius: 2px; margin-right: .5rem; vertical-align: baseline; }
+.chip-r { background: var(--ch-r); }
+.chip-g { background: var(--ch-g); }
+.chip-b { background: var(--ch-b); }
+.chip-a { background: var(--ch-a); }
+.c-r { color: var(--ch-r); }
+.c-g { color: var(--ch-g); }
+.c-b { color: var(--ch-b); }
+.c-a { color: var(--ch-a); }
+
+.spec {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr));
+  gap: 1px;
+  background: var(--rule);
+  border: 1px solid var(--rule);
+  margin: 1.3rem 0 .4rem;
+}
+.spec > div { background: var(--panel); padding: 1rem 1.05rem; }
+.spec dt {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: .62rem;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  margin-bottom: .4rem;
+}
+.spec dd {
+  margin: 0;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: .88rem;
+  font-weight: 500;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+}
+.spec dd span { display: block; font-size: .67rem; font-weight: 400; color: var(--ink-3); margin-top: .3rem; }
+
+.code { margin: 1.25rem 0 .4rem; border: 1px solid var(--rule); background: var(--code-bg); }
+.code .label {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: .65rem;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  padding: .65rem 1rem;
+  border-bottom: 1px solid var(--rule);
+  background: var(--panel);
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.code .label b { color: var(--ink-2); font-weight: 700; }
+pre {
+  margin: 0;
+  padding: 1rem 1.15rem;
+  overflow-x: auto;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: .75rem;
+  line-height: 1.7;
+  color: var(--code-ink);
+  tab-size: 2;
+}
+pre .c { color: var(--code-comment); font-style: italic; }
+pre .k { color: var(--accent); }
+
+.opt { border-left: 2px solid var(--rule); padding-left: 1.1rem; margin: 1.15rem 0 0; }
+.opt h4 {
+  font-family: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  font-size: .95rem;
+  font-weight: 600;
+  margin: 0 0 .25rem;
+  display: flex;
+  gap: .55rem;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+.opt h4 .tag {
+  font-family: "JetBrains Mono", monospace;
+  font-size: .6rem;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  padding: .12rem .4rem;
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  color: var(--ink-3);
+  font-weight: 700;
+}
+.opt.pick { border-left-color: var(--accent); }
+.opt.pick h4 .tag { color: var(--accent); border-color: var(--accent); }
+.opt p { font-size: .95rem; color: var(--ink-2); }
+
+.sources {
+  margin-top: 3.5rem;
+  border-top: 1px solid var(--rule);
+  padding-top: 1.4rem;
+  font-size: .87rem;
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+.sources h2 { font-size: 1.05rem; margin-bottom: .9rem; }
+.sources ol { margin: 0; padding-left: 1.3rem; }
+.sources li { margin-bottom: .55rem; }
+.sources li::marker { color: var(--ink-3); font-family: "JetBrains Mono", monospace; font-size: .78rem; }
+
+@media (max-width: 640px) {
+  body { font-size: 17px; }
+  .doc { gap: 1.15rem; }
+  .masthead { padding-top: 2.5rem; }
+}
+</style>
+
+<div class="doc">
+
+<header class="masthead">
+  <p class="kicker">Design note · Water testbed · Unity / Godot ports</p>
+  <h1>Persistent<br><span class="thin">Water Buffer</span></h1>
+  <p class="standfirst">CS2's interaction buffer is screen-space and cleared every frame, which is why it forgets. Move the same buffer into world space, one per pool, and never clear it — and the three things you asked for stop being features you add and start being <em>consequences</em>.</p>
+</header>
+
+<div class="callout">
+  <p><strong>The short version.</strong> Off-screen interactions, frame state, and volumetric coupling are all downstream of one decision: the buffer stops being indexed by screen position and starts being indexed by world position. Once it is, off-screen is free (the buffer never knew where the camera was), state persists (nothing clears it), and a fog shader can read it directly (world position is the coordinate a froxel already has).</p>
+  <p><strong>What that costs.</strong> A real solver in the loop instead of a clear, a simulation LOD system so idle pools don't burn frame time, and about 1 MB of VRAM per pool.</p>
+  <p><strong>What's untested.</strong> Everything below is a design from primary sources, not something I have profiled. The code is written for this document, not lifted from a shipping game. Numbers marked as estimates are estimates.</p>
+</div>
+
+<!-- ============ 01 ============ -->
+<section>
+<div class="sechead"><span class="num">01</span><h2>The one change</h2></div>
+
+<p class="lede">Everything else in this document follows from moving the buffer's index from screen space to world space.</p>
+
+<p>CS2 rasterises interaction cards against the flat water plane in screen space, at ¼ × ½ of the frame, then clears. That choice is correct for a competitive shooter: the buffer is exactly as big as what's on screen, it costs nothing when there's no water in view, and a match lasts two minutes. It is wrong for a slow first-person game where the player stands in a flooded room, looks away from the pool, and looks back.</p>
+
+<p>Because your water is bounded pools and channels, you get the easy version of the fix. There is no need for a toroidal buffer that scrolls with the player, no cascade LOD, no rule for what happens to state that falls out of range. Each pool has known extents, so each pool gets one texture sized to those extents, allocated when the pool streams in and freed when it streams out.</p>
+
+<figure class="wide">
+<svg viewBox="0 0 880 348" role="img" aria-label="Comparison: the CS2 loop clears the buffer, fills it from particles, reads it and discards it. The persistent loop reads last frame's state, steps a solver, injects new impulses and writes the state back, feeding both the water shader and the fog volume.">
+  <defs>
+    <marker id="pa" viewBox="0 0 10 8" refX="9" refY="4" markerWidth="8" markerHeight="7" orient="auto">
+      <polygon points="0,0 10,4 0,8" fill="currentColor"/>
+    </marker>
+    <marker id="pb" viewBox="0 0 10 8" refX="9" refY="4" markerWidth="8" markerHeight="7" orient="auto">
+      <polygon points="0,0 10,4 0,8" class="f-accent"/>
+    </marker>
+  </defs>
+
+  <!-- ROW A: CS2 -->
+  <text x="14" y="24" font-family="JetBrains Mono, monospace" font-size="10.5" fill="currentColor" opacity=".45" letter-spacing="1.3">CS2 — SCREEN SPACE, CLEARED EVERY FRAME</text>
+
+  <rect x="14" y="40" width="120" height="46" fill="none" stroke="currentColor" stroke-width="1.3" opacity=".7"/>
+  <text x="74" y="68" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" fill="currentColor">clear 0.5</text>
+
+  <line x1="134" y1="63" x2="176" y2="63" stroke="currentColor" stroke-width="1.3" marker-end="url(#pa)"/>
+
+  <rect x="184" y="40" width="150" height="46" fill="none" stroke="currentColor" stroke-width="1.3" opacity=".7"/>
+  <text x="259" y="68" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" fill="currentColor">particle cards</text>
+
+  <line x1="334" y1="63" x2="376" y2="63" stroke="currentColor" stroke-width="1.3" marker-end="url(#pa)"/>
+
+  <rect x="384" y="40" width="160" height="46" fill="none" stroke="currentColor" stroke-width="1.3" opacity=".7"/>
+  <text x="464" y="62" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" fill="currentColor">water shader</text>
+  <text x="464" y="77" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9.5" fill="currentColor" opacity=".5">5 taps</text>
+
+  <line x1="544" y1="63" x2="586" y2="63" stroke="currentColor" stroke-width="1.3" marker-end="url(#pa)"/>
+
+  <rect x="594" y="40" width="120" height="46" fill="none" stroke="currentColor" stroke-width="1.3" opacity=".35" stroke-dasharray="4 4"/>
+  <text x="654" y="68" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" fill="currentColor" opacity=".55">discard</text>
+
+  <text x="736" y="60" font-family="JetBrains Mono, monospace" font-size="10" fill="currentColor" opacity=".5">no loop back:</text>
+  <text x="736" y="76" font-family="JetBrains Mono, monospace" font-size="10" fill="currentColor" opacity=".5">nothing persists</text>
+
+  <line x1="14" y1="120" x2="866" y2="120" stroke="currentColor" stroke-width="1" opacity=".14"/>
+
+  <!-- ROW B: persistent -->
+  <text x="14" y="152" font-family="JetBrains Mono, monospace" font-size="10.5" class="f-accent" opacity=".8" letter-spacing="1.3">PERSISTENT — WORLD SPACE, ONE PER POOL, NEVER CLEARED</text>
+
+  <rect x="14" y="176" width="150" height="52" class="box-accent" stroke-width="2"/>
+  <text x="89" y="199" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" class="f-accent">state Sₙ₋₁</text>
+  <text x="89" y="215" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9.5" class="f-accent" opacity=".75">256² RGBA16F</text>
+
+  <line x1="164" y1="202" x2="206" y2="202" stroke="currentColor" stroke-width="1.3" marker-end="url(#pa)"/>
+
+  <rect x="214" y="176" width="150" height="52" fill="none" stroke="currentColor" stroke-width="1.3" opacity=".7"/>
+  <text x="289" y="199" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" fill="currentColor">solver step</text>
+  <text x="289" y="215" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9.5" fill="currentColor" opacity=".5">wave eq + advect</text>
+
+  <line x1="364" y1="202" x2="406" y2="202" stroke="currentColor" stroke-width="1.3" marker-end="url(#pa)"/>
+
+  <rect x="414" y="176" width="150" height="52" fill="none" stroke="currentColor" stroke-width="1.3" opacity=".7"/>
+  <text x="489" y="199" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" fill="currentColor">inject impulses</text>
+  <text x="489" y="215" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9.5" fill="currentColor" opacity=".5">footsteps, drips</text>
+
+  <line x1="564" y1="202" x2="606" y2="202" stroke="currentColor" stroke-width="1.3" marker-end="url(#pa)"/>
+
+  <rect x="614" y="176" width="150" height="52" class="box-accent" stroke-width="2"/>
+  <text x="689" y="199" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" class="f-accent">state Sₙ</text>
+  <text x="689" y="215" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9.5" class="f-accent" opacity=".75">ping-pong target</text>
+
+  <!-- feedback -->
+  <path d="M 764 202 L 820 202 L 820 256 L 89 256 L 89 232" fill="none" class="s-accent" stroke-width="2" marker-end="url(#pb)"/>
+  <text x="812" y="248" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="10.5" class="f-accent">state feeds back in — the whole difference</text>
+
+  <!-- consumers, tapped off the loop -->
+  <line x1="440" y1="256" x2="440" y2="278" stroke="currentColor" stroke-width="1.3"/>
+  <line x1="331" y1="278" x2="549" y2="278" stroke="currentColor" stroke-width="1.3"/>
+  <line x1="331" y1="278" x2="331" y2="284" stroke="currentColor" stroke-width="1.3" marker-end="url(#pa)"/>
+  <line x1="549" y1="278" x2="549" y2="284" stroke="currentColor" stroke-width="1.3" marker-end="url(#pa)"/>
+  <rect x="236" y="292" width="190" height="44" fill="none" stroke="currentColor" stroke-width="1.3" opacity=".7"/>
+  <text x="331" y="319" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10.5" fill="currentColor">water surface shader</text>
+  <rect x="454" y="292" width="190" height="44" fill="none" stroke="currentColor" stroke-width="1.3" opacity=".7"/>
+  <text x="549" y="319" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10.5" fill="currentColor">fog volume shader</text>
+</svg>
+<figcaption><b>Fig. 1</b> — The two loops differ by one edge. CS2 discards; the persistent version writes its state back as next frame's input. That single arrow is what buys wave propagation, reflection off pool walls, and interactions that survive you turning around. A world-space buffer also has a coordinate a fog shader can use, which the screen-space one does not.</figcaption>
+</figure>
+</section>
+
+<!-- ============ 02 ============ -->
+<section>
+<div class="sechead"><span class="num">02</span><h2>Which equation to actually solve</h2></div>
+
+<div class="callout warn">
+  <p><strong>StableFluids solves a different problem than the one you have.</strong> Keijiro's implementation is Jos Stam's stable fluids: incompressible Navier–Stokes producing a divergence-free 2D <em>velocity</em> field. Incompressible flow has no wave propagation in it. Drop an impulse into it and you get a swirling vortex that advects dye around, not a ring that expands outward, bounces off the pool wall and interferes with itself. It is the right tool for silt and foam transport and the wrong tool for ripples.</p>
+</div>
+
+<p>Ripples want the 2D wave equation on a height field. The discrete form is the standard leapfrog scheme:</p>
+
+<div class="code wide">
+  <div class="label"><span>the whole ripple solver</span><b>one texture read, one write, one pass</b></div>
+<pre><span class="c">// h    = height this frame        (channel R of the state texture)</span>
+<span class="c">// hPrev= height last frame        (channel G)</span>
+<span class="c">// lap  = h(x+1) + h(x-1) + h(y+1) + h(y-1) - 4h      5-point Laplacian</span>
+
+float k    = (c * dt / dx);          <span class="c">// Courant number</span>
+float hNew = 2.0 * h - hPrev + k * k * lap;
+hNew      *= damping;                <span class="c">// ~0.995 per step; lower = shorter-lived ripples</span>
+
+<span class="c">// write hNew to R, h to G. Next frame reads them back.</span></pre>
+</div>
+
+<p>Three things about that scheme matter more than the algebra.</p>
+
+<h3>It is conditionally stable, and your frame rate can break it</h3>
+
+<p>The explicit leapfrog is stable only while <code>c·dt/dx ≤ 1/√2</code> in 2D. Run it on raw <code>deltaTime</code> and the first frame hitch blows the simulation up — not degrades it, blows it up, to NaN, permanently, because the state is persistent now. Use a fixed timestep with an accumulator and cap the substeps per frame. This is the single most likely way a persistent water buffer ships broken.</p>
+
+<p>The numbers work out comfortably for pools. Shallow-water wave speed is <code>c = √(g·h)</code>, so knee-deep water at 0.5 m gives c ≈ 2.2 m/s:</p>
+
+<dl class="spec wide">
+  <div><dt>Grid</dt><dd>16 tex/m<span>6.25 cm per texel; 256² covers a 16 × 16 m pool</span></dd></div>
+  <div><dt>Smallest ripple</dt><dd>12.5 cm<span>Nyquist limit — two texels. Finer detail comes from normal maps.</span></dd></div>
+  <div><dt>Stable dt at c = 2.2</dt><dd>≤ 20 ms<span>One step per frame at 60 fps. Two at 30 fps.</span></dd></div>
+  <div><dt>Deep water, c = 3.8</dt><dd>≤ 11.5 ms<span>1.5 m depth needs two substeps even at 60 fps.</span></dd></div>
+</dl>
+
+<h3>Boundaries are where the persistence pays off</h3>
+
+<p>Bake a static obstacle mask per pool from the level geometry — walls, pillars, the lip of the basin. In the solver, a texel whose neighbour is masked reads that neighbour's height as its own, which makes the wall reflective and sends the ripple back. That is the behaviour CS2 structurally cannot produce, and in a flooded interior it is most of what makes the water read as a real body rather than a shader.</p>
+
+<p>For a channel that flows off-screen or into a drain, use an absorbing edge instead: over the last few texels, lerp <code>hNew</code> toward zero so waves leave without reflecting. Matthias Müller's height-field paper calls this a perfectly matched layer and gives the damping formulation; a crude linear ramp is usually enough at this scale.</p>
+
+<h3>Transport is a separate, cheaper pass</h3>
+
+<p>Foam and silt do not obey the wave equation. They ride the water. One semi-Lagrangian advection step moves them along a velocity field, and you can get that velocity field for free from the height gradient rather than running a full pressure solve:</p>
+
+<div class="tablewrap wide">
+<table>
+  <thead><tr><th>Approach</th><th>Passes / frame</th><th>Gives you</th><th>Verdict</th></tr></thead>
+  <tbody>
+    <tr><td>Wave equation</td><td>1</td><td>Ripples, propagation, reflection, interference</td><td>Required. This is the ripple system.</td></tr>
+    <tr><td>Gradient advection</td><td>1</td><td>Foam and silt drifting with the surface slope</td><td>Recommended. Nearly free, reads correctly.</td></tr>
+    <tr><td>Full stable fluids</td><td>~44</td><td>Divergence-free flow, convincing swirls and eddies</td><td>Only if a current is a set piece. Not for ripples.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<p>That 44 is not an estimate. Keijiro's solver runs 20 Jacobi iterations for viscous diffusion and 20 more for the pressure projection, plus advection, force application, divergence setup and gradient subtraction — all as full-target blits. At 256² that is affordable in isolation and expensive if six pools are awake at once. If you want one signature set piece with real curling flow, run the full solver on that one body and gradient advection everywhere else.</p>
+</section>
+
+<!-- ============ 03 ============ -->
+<section>
+<div class="sechead"><span class="num">03</span><h2>State layout</h2></div>
+
+<p>One RGBA16F texture per pool, ping-ponged. Half-float matters: the height channel is signed and small, and 8-bit quantisation on a value that feeds back into itself accumulates error into visible stair-stepping within seconds.</p>
+
+<div class="tablewrap wide">
+<table>
+  <thead><tr><th>Channel</th><th>Holds</th><th>Written by</th><th>Read by</th></tr></thead>
+  <tbody>
+    <tr><td><span class="chip chip-r"></span><span class="c-r">R</span> · height</td><td>Signed surface displacement, metres</td><td>Wave solver + impulse injection</td><td>Surface normal, vertex displacement, fog boundary</td></tr>
+    <tr><td><span class="chip chip-g"></span><span class="c-g">G</span> · height t−1</td><td>Previous frame's height, for leapfrog</td><td>Wave solver (copy of last R)</td><td>Wave solver only</td></tr>
+    <tr><td><span class="chip chip-b"></span><span class="c-b">B</span> · foam</td><td>Unsigned, decays fast</td><td>Advection + impulses + crest detection</td><td>Foam mask, fog density above surface</td></tr>
+    <tr><td><span class="chip chip-a"></span><span class="c-a">A</span> · silt</td><td>Unsigned, decays slowly</td><td>Advection + impulses</td><td>Debris trails, underwater fog density</td></tr>
+  </tbody>
+</table>
+</div>
+
+<p>Memory is not a constraint here. 256² × RGBA16F is 512 KB; ping-pong doubles it to <strong>1 MB per pool</strong>. Ten simultaneous pools is 10 MB on an 8 GB card. The static obstacle mask is a separate R8 at the same resolution, 64 KB, shared between both ping-pong halves.</p>
+
+<p>Foam is worth generating rather than only injecting. Detect crests in the solver — Müller's condition is steepness plus a rising surface plus a negative Laplacian — and add foam where they break. That gives you whitewater on standing waves without an artist placing anything.</p>
+
+<h3>Injection: skip the particle system</h3>
+
+<p>CS2 routes interactions through particle cards because Valve already had that system and effects artists already knew it. For bounded pools you can do something simpler and cheaper: a structured buffer of impulses filled from gameplay each frame, consumed by one compute dispatch.</p>
+
+<p>An impulse is a world position, a radius, a strength, and a kind (ripple / foam / silt / all three). A footstep is one impulse. A dripping ceiling is one impulse every few seconds. A body falling in is a burst of them. Sixty-four impulses per pool per frame is a generous cap and costs one dispatch over the affected texels rather than a camera, a render target binding, and a rasterisation pass.</p>
+
+<p>Keep the particle path available for the one or two moments that deserve authored detail. It is a second writer into the same texture, not a different architecture.</p>
+</section>
+
+<!-- ============ 04 ============ -->
+<section>
+<div class="sechead"><span class="num">04</span><h2>Off-screen, and the cost of never sleeping</h2></div>
+
+<p class="lede">Off-screen interactions come free. What is not free is simulating a pool nobody is looking at.</p>
+
+<p>Once the buffer is world-space, the camera is not in the loop. A body falling into a pool behind you ripples correctly, and the ripples are still crossing the surface when you turn around. That is the requirement met, and it took no extra code.</p>
+
+<p>The new problem is that every allocated pool now wants a solver step every frame forever. Ten pools at 256² is 655k texels per pass, twice per frame — two and a half times the texels of CS2's entire 1080p screen-space buffer, and running whether or not any water is visible. Tier it:</p>
+
+<div class="opt pick">
+  <h4>Active <span class="tag">full rate</span></h4>
+  <p>Player is in the water, or within a few metres, or the pool is on screen. Full substep count, both passes. This is the only tier where visual quality is being judged.</p>
+</div>
+
+<div class="opt">
+  <h4>Warm <span class="tag">1 step every N frames</span></h4>
+  <p>Visible but distant, or the player left recently. Step at 15 Hz with a proportionally larger dt (still inside the CFL bound — this is why the bound has headroom at 60 fps). Ripples evolve slower than real time and nobody can tell at that distance.</p>
+</div>
+
+<div class="opt">
+  <h4>Sleeping <span class="tag">frozen</span></h4>
+  <p>No observer, nothing scheduled. Stop stepping entirely and keep the texture. On wake, apply catch-up damping — multiply height by <code>damping^framesSkipped</code>, clamped — so a pool you disturbed and abandoned is found calm rather than exactly as you left it. Water settling while you were away is the correct behaviour and it costs one multiply.</p>
+</div>
+
+<div class="opt">
+  <h4>Evicted <span class="tag">texture released</span></h4>
+  <p>Pool streamed out. Free the pair. Store nothing; on re-entry the pool is flat, which is right — you have been gone long enough.</p>
+</div>
+
+<p>Store the tier on the pool component and drive it from a simple distance-and-visibility check on a timer, not per-frame. The transition that needs care is warm → active: switching dt back to the small value mid-simulation is safe, but switching a sleeping pool straight to active without the catch-up damping shows a frozen ripple pattern suddenly resuming, which reads as a bug.</p>
+</section>
+
+<!-- ============ 05 ============ -->
+<section>
+<div class="sechead"><span class="num">05</span><h2>Coupling it to volumetric fog</h2></div>
+
+<p>This is where your version can beat CS2 outright rather than just matching it. CS2 computes underwater fog analytically inside the water fragment shader — an exponential per-channel decay times a depth term. It looks good and it is entirely fake: the fog exists only on pixels the water surface covers, so a light shaft through the water is impossible and the camera crossing the surface is a shader branch.</p>
+
+<p>With a froxel volumetric system you have somewhere real to put it. Three separate couplings, in order of value:</p>
+
+<figure class="wide">
+<svg viewBox="0 0 880 300" role="img" aria-label="The state texture feeds three consumers: the water surface shader, the froxel grid's density below the wave surface, and caustic emission inside the froxel grid. The water surface also writes into the shadow map to produce light shafts.">
+  <defs>
+    <marker id="fa" viewBox="0 0 10 8" refX="9" refY="4" markerWidth="8" markerHeight="7" orient="auto">
+      <polygon points="0,0 10,4 0,8" fill="currentColor"/>
+    </marker>
+  </defs>
+
+  <rect x="14" y="112" width="164" height="66" class="box-accent" stroke-width="2"/>
+  <text x="96" y="140" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11.5" class="f-accent">state texture</text>
+  <text x="96" y="157" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9.5" class="f-accent" opacity=".75">world space, RGBA16F</text>
+
+  <!-- three branches -->
+  <line x1="178" y1="145" x2="230" y2="46" stroke="currentColor" stroke-width="1.3" marker-end="url(#fa)"/>
+  <line x1="178" y1="145" x2="234" y2="145" stroke="currentColor" stroke-width="1.3" marker-end="url(#fa)"/>
+  <line x1="178" y1="145" x2="230" y2="244" stroke="currentColor" stroke-width="1.3" marker-end="url(#fa)"/>
+
+  <rect x="242" y="20" width="214" height="52" fill="none" stroke="currentColor" stroke-width="1.3" opacity=".7"/>
+  <text x="349" y="42" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" fill="currentColor">surface shader</text>
+  <text x="349" y="58" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9.5" fill="currentColor" opacity=".5">normals, foam, refraction</text>
+
+  <rect x="242" y="119" width="214" height="52" fill="none" stroke="currentColor" stroke-width="1.8"/>
+  <text x="349" y="141" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" fill="currentColor">froxel DENSITY</text>
+  <text x="349" y="157" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9.5" fill="currentColor" opacity=".5">below the wave surface</text>
+
+  <rect x="242" y="218" width="214" height="52" fill="none" stroke="currentColor" stroke-width="1.3" opacity=".7"/>
+  <text x="349" y="240" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" fill="currentColor">froxel EMISSION</text>
+  <text x="349" y="256" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9.5" fill="currentColor" opacity=".5">caustics in the volume</text>
+
+  <!-- converge -->
+  <line x1="456" y1="46" x2="496" y2="130" stroke="currentColor" stroke-width="1.3" marker-end="url(#fa)"/>
+  <line x1="456" y1="145" x2="488" y2="145" stroke="currentColor" stroke-width="1.3" marker-end="url(#fa)"/>
+  <line x1="456" y1="244" x2="496" y2="160" stroke="currentColor" stroke-width="1.3" marker-end="url(#fa)"/>
+
+  <rect x="500" y="112" width="150" height="66" fill="none" stroke="currentColor" stroke-width="1.8"/>
+  <text x="575" y="140" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" fill="currentColor">composited</text>
+  <text x="575" y="157" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9.5" fill="currentColor" opacity=".5">frame</text>
+
+  <!-- shadow map path -->
+  <path d="M 349 20 L 349 6 L 766 6 L 766 114" fill="none" stroke="currentColor" stroke-width="1.3" opacity=".55" stroke-dasharray="4 4" marker-end="url(#fa)"/>
+  <rect x="690" y="118" width="152" height="52" fill="none" stroke="currentColor" stroke-width="1.3" opacity=".55" stroke-dasharray="4 4"/>
+  <text x="766" y="140" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" fill="currentColor" opacity=".7">shadow map</text>
+  <text x="766" y="156" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9.5" fill="currentColor" opacity=".45">→ shafts</text>
+  <line x1="690" y1="144" x2="658" y2="144" stroke="currentColor" stroke-width="1.3" opacity=".55" marker-end="url(#fa)"/>
+  <text x="516" y="200" font-family="JetBrains Mono, monospace" font-size="9.5" fill="currentColor" opacity=".5">surface occludes the sun in the volumetric pass</text>
+</svg>
+<figcaption><b>Fig. 2</b> — Three consumers of one texture. The density branch is the one that changes the look most: putting water extinction in the froxel grid instead of the surface shader is what makes the murk survive the camera going under, and what lets a light shaft actually pass through the water.</figcaption>
+</figure>
+
+<h3>1 · Murk as volume, with a boundary that follows the waves</h3>
+
+<p>Instead of the analytic term in the water shader, write the water's extinction into the froxel grid for every froxel whose world position is below the surface. Because you have a height field, "below the surface" is not a flat plane — sample the state texture at the froxel's XZ and compare against R. The murk boundary undulates with the actual waves, and when the camera dips under, nothing branches: the fog was already there.</p>
+
+<p>Godot makes this nearly trivial. A fog shader receives <code>WORLD_POSITION</code> per froxel and writes <code>DENSITY</code>, <code>ALBEDO</code> and <code>EMISSION</code>. Put a box <code>FogVolume</code> over the pool, sample your height texture, and output density only below it. Unity is harder and depends on which pipeline you land on, which is the next section.</p>
+
+<h3>2 · Shafts, by making the surface occlude the sun</h3>
+
+<p>Light shafts through water are the volumetric system's shadow term, not a water feature. Render the displaced water surface into the sun's shadow map and the volumetric pass gets shafts for free, because the raymarch samples that shadow map per step. Cheap, and the biggest single atmospheric win for a flooded interior.</p>
+
+<h3>3 · Caustics inside the volume, not just on the floor</h3>
+
+<p>This is what INSIDE did, and the description in Playdead's talk is one line: <em>"Caustics: animated textures in volume lights."</em> Project the same caustic pattern the surface shader uses along the sun direction and add it as emission or as a scattering modulation inside the froxels below the surface. The shafts get caustic structure moving through them instead of being smooth cones.</p>
+
+<div class="callout warn">
+  <p><strong>Godot caveat.</strong> Fog <code>EMISSION</code> does not illuminate other surfaces. Caustics in the volume will not light the pool floor — you still need the surface-shader caustics for that, exactly as CS2 does them. The two are separate systems producing one look, and they need to be authored to agree.</p>
+  <p><strong>Godot caveat, second.</strong> Volumetric fog is Forward+ only, and it uses temporal reprojection, so density that changes fast with the waves will ghost. Keep the fog volume itself static and let only the density field vary, at a rate slow enough that reprojection can follow it.</p>
+</div>
+
+<p>One bonus coupling, cheap and worth taking: drive fog density <em>above</em> the surface from the foam channel. Mist gathering where the water was disturbed ties the two systems together visually and costs one extra sample in a shader you are already running.</p>
+</section>
+
+<!-- ============ 06 ============ -->
+<section>
+<div class="sechead"><span class="num">06</span><h2>Unity 6.x and 7: pick your pipeline carefully</h2></div>
+
+<div class="callout warn">
+  <p><strong>Unity is consolidating on one pipeline, and it is URP.</strong> Built-in is deprecated from 6.5. HDRP is frozen — the 2026 strategy says maintenance is limited to <em>"stability, regressions, and critical issues,"</em> plus Nintendo Switch 2 support, and states plainly that <em>"no new features are planned for HDRP."</em> Coverage of the Unity 7 roadmap describes Unity preparing to <em>"unify graphics around the Universal Render Pipeline (URP)."</em> Unity 7 previews December 2026 and ships Q1 2027; its keynote announced Surface Cache GI, SSR and GTAO for URP, and did not mention volumetric fog or a water system.</p>
+  <p><strong>Either way the conclusion is the same:</strong> do not put load-bearing water tech on HDRP-only features. Whether HDRP is retired outright or merely left frozen, anything you build on its water system or its volumetric fog is on a platform that will not follow you forward.</p>
+</div>
+
+<p>That puts you in an awkward spot, and it is worth being clear about it before you commit:</p>
+
+<div class="tablewrap wide">
+<table>
+  <thead><tr><th>Pipeline</th><th>Volumetric fog</th><th>Water system</th><th>Trajectory</th></tr></thead>
+  <tbody>
+    <tr><td>HDRP</td><td>Yes, froxel + local volumes</td><td>Yes, with deformers and foam generators</td><td>Frozen. Stability and Switch 2 only.</td></tr>
+    <tr><td>URP</td><td>None shipped as of 6.3</td><td>None</td><td>The pipeline everything consolidates onto.</td></tr>
+    <tr><td>Built-in</td><td>No</td><td>None</td><td>Deprecated from 6.5.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<p>Read that as a deadline rather than a dilemma. The way out is to notice that the interaction buffer does not care. The state texture, the solver dispatches, the impulse queue and the LOD tiers are a <code>MonoBehaviour</code> plus a <code>ComputeShader</code> plus two <code>RenderTexture</code>s. None of that touches the render pipeline. Only two things are pipeline-specific: the water surface shader, and the fog coupling. Build the buffer once, pipeline-agnostic, and treat the other two as adapters.</p>
+
+<h3>If you prototype on HDRP anyway</h3>
+
+<p>Reasonable as a way to see the target look early, as long as you treat it as a mockup rather than the foundation. The relevant hooks:</p>
+
+<ul class="plain">
+  <li><strong>Texture deformer.</strong> HDRP's water deformer accepts a single-channel texture, and the docs specifically call out <em>"Render Texture, which can be updated at runtime by modifying a render target with a compute shader."</em> That is your height channel, wired straight into vertical vertex displacement, no custom water shader required to get geometry moving.</li>
+  <li><strong>Pool surface type.</strong> HDRP's water surfaces come in Ocean/Sea/Lake, River and Pool variants. Pool is the one you want and the cheapest of the three.</li>
+  <li><strong>CPU height queries.</strong> <code>ProjectPointOnWaterSurface</code> for one object, or the Burst-compiled <code>WaterSimulationSearchJob</code> for many, for buoyancy and for placing footstep impulses on the actual surface. Requires enabling Script Interactions on both the HDRP asset and the surface. Documented limitation: <em>"Masks do not affect CPU simulations. As a result, buoyancy scripts produce incorrect results for masked water surfaces."</em></li>
+  <li><strong>Horizontal deformation</strong> is off by default and costs an extra buffer, and the docs warn that <em>"results of water scripts, underwater effects, and script interactions might be less accurate"</em> with it on. For pools you almost certainly do not need it.</li>
+  <li><strong>Fog coupling</strong> is the weak point. Local Volumetric Fog takes a static 3D mask texture, which cannot follow your wave surface per frame. Either accept a flat murk boundary, or write a custom pass that injects into the volumetric buffer directly.</li>
+</ul>
+
+<h3>Building on URP</h3>
+
+<p>You build both halves, but you own both halves, and you are on the pipeline everything else is consolidating onto. Volumetric lighting is the missing piece — still absent from URP as of 6.3, per the <a href="https://discussions.unity.com/t/urp-6-3-still-has-no-native-volumetric-fog/1735239">community thread tracking it</a>; the practical options are a third-party render feature — Cristian Qiu's open-source URP volumetric light supports render graph on Unity 6+ and handles main, spot and point lights with shadows and cookies — or writing your own raymarched pass on INSIDE's model, which is well documented and cheap. Water is entirely yours, which given that you are writing a custom water shader anyway is less of a loss than it sounds.</p>
+
+<p>For your target hardware, INSIDE's numbers are the useful anchor: they got volumetric lighting to roughly 0.75 ms by dropping to 3–9 samples at half resolution, dithering with blue noise, and resolving with depth-aware upsampling plus temporal AA. That was 2016-era hardware. On a 3060 Ti at 1080p you have room, but the technique is what makes it cheap, not the GPU.</p>
+</section>
+
+<!-- ============ 07 ============ -->
+<section>
+<div class="sechead"><span class="num">07</span><h2>Godot 4, since that is where you are now</h2></div>
+
+<p>Everything above maps, and in two places Godot is the easier engine.</p>
+
+<ul class="plain">
+  <li><strong>Persistent buffer.</strong> Two <code>SubViewport</code>s with <code>render_target_clear_mode = CLEAR_MODE_NEVER</code>, ping-ponged, each with a full-rect <code>ColorRect</code> running the solver as a fragment shader. Forward+ only — the clear-mode-never path has a known bug in the Compatibility renderer, which does not matter because volumetric fog is Forward+ only anyway.</li>
+  <li><strong>Compute path.</strong> If you want the solver in compute rather than fragment, <code>CompositorEffect</code> (4.3+) is the supported hook for running your own <code>RenderingDevice</code> passes inside the frame, rather than fighting the renderer from <code>_process</code>.</li>
+  <li><strong>Fog coupling.</strong> This is where Godot wins. A fog shader gets <code>WORLD_POSITION</code>, <code>OBJECT_POSITION</code>, <code>UVW</code>, <code>SIZE</code> and <code>SDF</code> as inputs and writes <code>DENSITY</code>, <code>ALBEDO</code> and <code>EMISSION</code>. Sampling your world-space height texture from a fog shader to shape the murk is about eight lines. In HDRP the equivalent is a custom pass.</li>
+  <li><strong>Tuning knobs.</strong> Volume Size and Volume Depth control the froxel grid. Thin volumes flicker; the fix is more depth slices or a shorter fog range. Keep fog length as short as the scene allows.</li>
+</ul>
+
+<p>Given that you are prototyping in Godot and porting to Unity later, the pipeline-agnostic split works in your favour twice: the solver is a compute kernel and a couple of textures in both engines, and the two adapters are the only things you rewrite.</p>
+</section>
+
+<!-- ============ 08 ============ -->
+<section>
+<div class="sechead"><span class="num">08</span><h2>What your other references contribute</h2></div>
+
+<h3>Halo 3 — the argument for displacing real geometry</h3>
+
+<p>Halo 3 stored water height in a wave texture, displaced actual vertices from it with distance-based dynamic tessellation, and — the part that matters here — wrote interactions <em>into that same texture</em>: when objects or explosions hit the water, <em>"dynamic splashes are added into the wave texture."</em> That is a persistent height field driving geometry, shipping in 2007.</p>
+
+<p>The lesson for a slow first-person game is that CS2's normal-map-only approach is a shooter compromise. CS2 players are moving fast and looking at other players. Your player stands still in knee-deep water and looks at it. Displace the mesh. You already have the height field, and the silhouette of a wave against a wall is the thing normal maps cannot fake.</p>
+
+<h3>INSIDE — the template closest to what you are describing</h3>
+
+<p>Playdead's water is layered rather than analytic: murk, then tagged underwater transparents, then refraction as <em>"a single stochastic sample along the normal using blue noise,"</em> then Fresnel-weighted reflection. Underwater, the layer order reverses and Fresnel is replaced by <em>"smoothstep between two very close numbers to get a quick transition to total reflection"</em> — a one-line trick for the mirror ceiling you see looking up from below.</p>
+
+<p>Their volume-boundary handling is worth stealing wholesale: three surfaces per water volume, a displacement edge spanning 6–12 metres camera-relative with vertices <em>"distributed linearly in screen space rather than view space,"</em> plus outer and inner side surfaces using stencil rejection so the camera crossing the boundary never clips. For a first-person game where the player wades in and out, this is the class of problem that eats a week if you do not know it is coming.</p>
+
+<p>And the budget model — undersample deliberately, dither with blue noise, let temporal AA integrate it — is the single most transferable idea in the talk. It is the same reasoning behind CS2's blue noise on every threshold, arrived at independently.</p>
+
+<h3>StableFluids — the right tool, misfiled</h3>
+
+<p>Covered in section 02: use it for transport, not ripples. It is also a genuinely good reference implementation to read if you want to understand Jacobi iteration and semi-Lagrangian advection before writing your own advection pass, which you will be writing.</p>
+
+<h3>Mirza Beig's Wave Simulator — most of sections 01 to 03, already written</h3>
+
+<p>This was the blocked link. It is a compute-shader wave simulation for Unity, licensed <em>"do whatever you want with this,"</em> and it independently arrives at the same architecture argued for above: a persistent height-field texture, impulses pushed in from gameplay, no screen-space anything.</p>
+
+<div class="tablewrap wide">
+<table>
+  <thead><tr><th>Aspect</th><th>Wave Simulator</th><th>This document</th></tr></thead>
+  <tbody>
+    <tr><td>Equation</td><td>Velocity form: <code>v += avg(neighbours) − h; v *= decay; h += v * speed</code></td><td>Leapfrog form. Algebraically the same family.</td></tr>
+    <tr><td>State</td><td>One RGBA16F, written in place. R=height, G=velocity, B/A=normal.</td><td>Ping-pong pair. R=height, G=previous, B=foam, A=silt.</td></tr>
+    <tr><td>Timestep</td><td><code>FixedUpdate()</code> plus a <code>solverIterations</code> loop</td><td>Manual accumulator. His mechanism is better.</td></tr>
+    <tr><td>Stability</td><td><code>speed</code> capped at 2.0 by a code comment</td><td>CFL bound computed from grid and wave speed</td></tr>
+    <tr><td>Impulses</td><td><code>StructuredBuffer</code>, 32 max, consumed inside the solve kernel</td><td>Same idea, separate dispatch. His is cheaper.</td></tr>
+    <tr><td>Normals</td><td>Second kernel, cached into B and A</td><td>Computed in the surface shader from R</td></tr>
+    <tr><td>Obstacles</td><td>None. Border handling is commented out.</td><td>Baked mask, reflective interior boundaries</td></tr>
+    <tr><td>Foam / silt</td><td>None</td><td>Advected in B and A, crest detection for whitewater</td></tr>
+    <tr><td>Sleep / LOD</td><td>None. Runs every FixedUpdate forever.</td><td>Four tiers with catch-up damping on wake</td></tr>
+  </tbody>
+</table>
+</div>
+
+<p><strong>Take his timestep.</strong> Stepping in <code>FixedUpdate()</code> is simpler than the accumulator in the appendix and gets the same guarantee, because Unity already owns the fixed-rate loop, already substeps when frames run slow, and already caps catch-up at <code>Time.maximumDeltaTime</code>. His <code>solverIterations</code> field is the substep count. There is no reason to hand-roll that.</p>
+
+<p><strong>Know what you are accepting.</strong> He writes the height texture in place rather than ping-ponging, so neighbour reads inside a dispatch may see this step's values or last step's depending on thread scheduling. Visually the error is diffusive and invisible; formally it is a race, and results will differ across GPUs. Half the memory, no determinism. For a single-player game that is a reasonable trade, worth making knowingly.</p>
+
+<p>Three gaps matter for your case. There is no obstacle mask, so waves do not reflect off pool walls — the flooded-room behaviour that motivated the whole approach. There is no foam or silt, so nothing transports. And it never sleeps, which is fine for one demo pool and wrong for a level full of them. All three are additive: the channel layout has to change, since his B and A hold cached normals, but the solver kernel is the part you would have spent longest on and it is done.</p>
+
+<p>One practical wart. <code>WaveSimulatorRigidbody</code> maps collisions through <code>hit.textureCoord</code>, which needs a MeshCollider with a read/write-enabled mesh, and it calls <code>ReadPixels</code> per collision — a GPU-to-CPU stall inside a collision callback. Replace that path with your own world-position-to-texel mapping.</p>
+</section>
+
+<!-- ============ 09 ============ -->
+<section>
+<div class="sechead"><span class="num">09</span><h2>Build order</h2></div>
+
+<p>Sequenced so that each step is visible on screen before the next one starts, and so the risky parts come early.</p>
+
+<ol class="plain">
+  <li><strong>Fixed-timestep wave solver on one pool, visualised raw.</strong> Height field to screen as greyscale, one impulse on mouse click. Do not touch the water shader yet. Start from the Wave Simulator in section 08 rather than writing this — it already does the solver and the <code>FixedUpdate</code> stepping.</li>
+  <li><strong>Obstacle mask and reflective boundaries.</strong> The moment ripples bounce off a wall is the moment this stops being CS2 and starts being what you want.</li>
+  <li><strong>Impulse queue from gameplay.</strong> Footsteps first. Height queries so impulses land on the actual surface.</li>
+  <li><strong>Surface shader reading the buffer.</strong> Normals from the height gradient, and the CS2 two-tap parallax read is unnecessary now — your buffer is world-space, so a single sample at the world XZ is already correct. That whole mechanism was solving a screen-space problem you no longer have.</li>
+  <li><strong>Vertex displacement.</strong> Halo 3's contribution. Tessellate near the camera.</li>
+  <li><strong>Foam and silt channels, advection pass.</strong> Crest detection for automatic whitewater.</li>
+  <li><strong>Simulation LOD tiers.</strong> Before you have ten pools, not after.</li>
+  <li><strong>Fog coupling, in the order in section 05.</strong> Density first — it changes the look most. Then shafts via the shadow map. Caustic emission last; it is the smallest win and the fiddliest to tune.</li>
+</ol>
+
+<p>Steps 1 through 4 give you something that already beats CS2 on the axes you care about. Steps 5 through 8 are where it starts looking like your game rather than a technique demo.</p>
+</section>
+
+<!-- ============ appendix ============ -->
+<section>
+<div class="sechead"><span class="num">A</span><h2>Appendix: sketches</h2></div>
+
+<p>Written for this document to make the shapes concrete. Not copied from any shipping implementation, not compiled, not profiled. Treat as pseudocode with correct syntax.</p>
+
+<div class="code wide">
+  <div class="label"><span>solver step — HLSL compute, pipeline-agnostic</span><b>sketch</b></div>
+<pre>RWTexture2D&lt;float4&gt; _StateOut;   <span class="c">// R=h, G=hPrev, B=foam, A=silt</span>
+Texture2D&lt;float4&gt;   _StateIn;
+Texture2D&lt;float&gt;    _Mask;       <span class="c">// 1 = water, 0 = obstacle. Baked per pool.</span>
+
+float _C, _Dt, _Dx, _Damping, _FoamDecay, _SiltDecay;
+
+float SampleH(int2 p, int2 c)
+{
+    <span class="c">// reflective boundary: an obstacle neighbour mirrors this texel's own height</span>
+    return _Mask[p] &gt; 0.5 ? _StateIn[p].r : _StateIn[c].r;
+}
+
+[numthreads(8, 8, 1)]
+void Step(uint3 id : SV_DispatchThreadID)
+{
+    int2 c = int2(id.xy);
+    if (_Mask[c] &lt; 0.5) { _StateOut[c] = 0; return; }
+
+    float4 s = _StateIn[c];
+    float  h = s.r, hPrev = s.g;
+
+    float lap = SampleH(c + int2( 1, 0), c) + SampleH(c + int2(-1, 0), c)
+              + SampleH(c + int2( 0, 1), c) + SampleH(c + int2( 0,-1), c) - 4.0 * h;
+
+    <span class="c">// CFL: keep k &lt;= 0.707. The C# side guarantees this; assert in dev builds.</span>
+    float k     = _C * _Dt / _Dx;
+    float hNew  = (2.0 * h - hPrev + k * k * lap) * _Damping;
+
+    <span class="c">// velocity from the surface slope — cheap stand-in for a pressure solve</span>
+    float2 grad = float2(SampleH(c + int2(1,0), c) - SampleH(c + int2(-1,0), c),
+                         SampleH(c + int2(0,1), c) - SampleH(c + int2(0,-1), c)) * 0.5;
+    float2 uv   = (float2(c) - grad * _Dt * 60.0);   <span class="c">// semi-Lagrangian backtrace</span>
+
+    float4 adv  = _StateIn[int2(uv)];   <span class="c">// use a bilinear SampleLevel here in practice</span>
+    float  foam = adv.b * _FoamDecay;
+    float  silt = adv.a * _SiltDecay;
+
+    <span class="c">// crest breaking → foam, after Müller: steep, rising, and locally convex</span>
+    float rising = (hNew - h) / _Dt;
+    if (length(grad) &gt; 0.45 &amp;&amp; rising &gt; 4.0 &amp;&amp; lap &lt; -4.0)
+        foam = saturate(foam + length(grad) * 0.5);
+
+    _StateOut[c] = float4(hNew, h, foam, silt);
+}</pre>
+</div>
+
+<div class="code wide">
+  <div class="label"><span>impulse injection — one dispatch, no camera, no rasterisation</span><b>sketch</b></div>
+<pre>struct Impulse { float2 posLocal; float radius; float strength; float4 weights; };
+StructuredBuffer&lt;Impulse&gt; _Impulses;   <span class="c">// weights = per-channel: h, -, foam, silt</span>
+uint _ImpulseCount;
+
+[numthreads(8, 8, 1)]
+void Inject(uint3 id : SV_DispatchThreadID)
+{
+    int2   c   = int2(id.xy);
+    float2 p   = float2(c) + 0.5;
+    float4 acc = 0;
+
+    for (uint i = 0; i &lt; _ImpulseCount; i++)
+    {
+        Impulse im = _Impulses[i];
+        float   d  = distance(p, im.posLocal) / max(im.radius, 1e-3);
+        if (d &gt;= 1.0) continue;
+
+        <span class="c">// smooth falloff; signed on the height channel so a footfall pushes down</span>
+        float f = cos(d * 1.5707963);
+        acc += im.weights * (f * f * im.strength);
+    }
+
+    if (any(acc != 0))
+        _StateOut[c] += float4(acc.x, 0, acc.z, acc.w);
+}</pre>
+</div>
+
+<div class="code wide">
+  <div class="label"><span>godot fog shader — murk bounded by the actual wave surface</span><b>sketch</b></div>
+<pre>shader_type fog;
+
+uniform sampler2D water_state;      <span class="c">// R = height, A = silt</span>
+uniform vec2  pool_min;             <span class="c">// world XZ extents of this pool</span>
+uniform vec2  pool_max;
+uniform float surface_y;            <span class="c">// rest height of the pool, world Y</span>
+uniform float murk_density  = 1.4;
+uniform float silt_density   = 3.0;
+uniform vec3  murk_albedo    = vec3(0.16, 0.22, 0.19);
+uniform sampler2D caustic_tex;
+uniform vec3  sun_dir;
+uniform float caustic_strength = 0.6;
+
+void fog() {
+    vec2 uv = (WORLD_POSITION.xz - pool_min) / (pool_max - pool_min);
+    if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) {
+        DENSITY = 0.0;
+        return;
+    }
+
+    vec4  s          = texture(water_state, uv);
+    float surface    = surface_y + s.r;          <span class="c">// boundary follows the waves</span>
+    float depth      = surface - WORLD_POSITION.y;
+    if (depth &lt;= 0.0) { DENSITY = 0.0; return; }  <span class="c">// above water: no murk here</span>
+
+    <span class="c">// soften the boundary over ~5cm so froxel quantisation doesn't show</span>
+    float edge = smoothstep(0.0, 0.05, depth);
+
+    DENSITY = (murk_density + s.a * silt_density) * edge;
+    ALBEDO  = murk_albedo;
+
+    <span class="c">// caustics: project along the sun, sample the same pattern the surface uses.</span>
+    <span class="c">// NOTE: fog EMISSION does not light surfaces. The pool floor still needs</span>
+    <span class="c">// its own caustics in the surface shader — these two must be tuned to agree.</span>
+    vec2 cuv = (WORLD_POSITION.xz + sun_dir.xz * depth) * 0.25 + TIME * 0.03;
+    EMISSION = texture(caustic_tex, cuv).rgb
+             * caustic_strength * exp(-depth * 0.5) * edge;
+}</pre>
+</div>
+
+<div class="code wide">
+  <div class="label"><span>fixed timestep + LOD tier — the part that stops it exploding</span><b>sketch, C#</b></div>
+<pre><span class="c">// Never step on raw deltaTime. An explicit leapfrog on a persistent buffer</span>
+<span class="c">// turns one frame hitch into a permanently NaN pool.</span>
+
+const float FixedDt   = 1f / 120f;      <span class="c">// inside CFL up to c = 5.3 m/s at 16 tex/m — deeper than any pool here</span>
+const int   MaxSubsteps = 4;            <span class="c">// cap: drop simulation time, never stability</span>
+
+float accumulator;
+
+void Tick(float deltaTime)
+{
+    if (tier == Tier.Sleeping) return;
+    if (tier == Tier.Evicted)  return;
+
+    <span class="c">// warm pools step at a coarser cadence, not a larger dt</span>
+    int stride = tier == Tier.Warm ? 4 : 1;
+    if (++frameCounter % stride != 0) return;
+
+    accumulator += Mathf.Min(deltaTime * stride, FixedDt * MaxSubsteps);
+
+    int steps = 0;
+    while (accumulator &gt;= FixedDt &amp;&amp; steps++ &lt; MaxSubsteps)
+    {
+        DispatchSolve(FixedDt);
+        DispatchInject();       <span class="c">// impulses consumed on the first substep only</span>
+        SwapPingPong();
+        accumulator -= FixedDt;
+    }
+}
+
+void Wake()
+{
+    <span class="c">// water settles while you're away; resuming a frozen pattern reads as a bug</span>
+    float settle = Mathf.Pow(Damping, Mathf.Min(framesAsleep, 4000));
+    DispatchDecay(settle);
+    framesAsleep = 0;
+}</pre>
+</div>
+</section>
+
+<div class="sources">
+  <h2>Sources</h2>
+  <ol>
+    <li><a href="https://claude.ai/code/artifact/897bd265-72fb-4b4d-be11-c6099fced369">CS2 Water Teardown</a> — the companion document this one adapts from.</li>
+    <li><a href="https://archive.org/stream/GDC2016Gjoel/GDC2016-Gjoel_djvu.txt">Mikkel Gjøl &amp; Mikkel Svendsen, "Low Complexity, High Fidelity: The Rendering of INSIDE"</a>, GDC 2016. Volumetric sample counts, blue noise, layered water composition, underwater layer reversal, volume boundary surfaces, caustics in volume lights.</li>
+    <li><a href="https://matthias-research.github.io/pages/publications/hfFluid.pdf">Matthias Müller et al., "Real-Time Simulation of Large Bodies of Water with Small Scale Details"</a>. Height-field solver, stability clamping, perfectly matched layers for open boundaries, breaking-wave detection conditions.</li>
+    <li><a href="https://github.com/MirzaBeig/Wave-Simulator">MirzaBeig / Wave-Simulator</a> — compute-shader height-field wave simulation for Unity. Algorithm, state layout, stepping and impulse handling read from <span class="mono">Wave Simulator.compute</span> and <span class="mono">WaveSimulator.cs</span>; its propagation step credits <a href="https://github.com/evanw/webgl-water">evanw / webgl-water</a>.</li>
+    <li><a href="https://github.com/keijiro/StableFluids">keijiro / StableFluids</a> — Jos Stam's stable fluids on the GPU. Pass structure and Jacobi iteration counts read from <span class="mono">FluidSimulation.cs</span>.</li>
+    <li><a href="https://halotupolev.wordpress.com/2016/04/21/sixth-and-eighth-the-graphics-of-halo-3/4/">"Sixth and Eighth: The Graphics of Halo 3"</a> — wave texture driving tessellated geometry, splashes written into the same texture.</li>
+    <li><a href="https://unity.com/topics/render-pipelines-strategy-for-2026">Unity, "Render Pipelines strategy for 2026"</a> and <a href="https://unity.com/blog/unite-seoul-keynote-2026-recap">the Unite Seoul 2026 keynote recap</a>, plus <a href="https://www.invenglobal.com/articles/24003/unity-engine-7-changing-the-development-paradigm-and-the-roadmap-ahead">Inven Global's Unity 7 roadmap coverage</a> for the "unify graphics around URP" wording. HDRP feature freeze, Built-in deprecation, Unity 7 timeline.</li>
+    <li><a href="https://docs.unity3d.com/Packages/com.unity.render-pipelines.high-definition@17.3/manual/water-deform-a-water-surface.html">HDRP: Deform a water surface</a> and <a href="https://docs.unity3d.com/Packages/com.unity.render-pipelines.high-definition@16.0/manual/water-scripting-in-the-water-system.html">Scripting in the Water System</a>. Texture deformers from compute, height query API and its masking limitation.</li>
+    <li><a href="https://docs.godotengine.org/en/4.4/tutorials/shaders/shader_reference/fog_shader.html">Godot fog shader reference</a> and <a href="https://docs.godotengine.org/en/stable/tutorials/3d/volumetric_fog.html">volumetric fog and fog volumes</a>. Froxel inputs, DENSITY/ALBEDO/EMISSION, Forward+ restriction, temporal reprojection ghosting.</li>
+    <li><a href="https://github.com/CristianQiu/Unity-URP-Volumetric-Light">Cristian Qiu, URP Volumetric Light</a> — render-graph-compatible volumetric lighting for URP on Unity 6+.</li>
+  </ol>
+</div>
+
+</div>
+
+</body></html>

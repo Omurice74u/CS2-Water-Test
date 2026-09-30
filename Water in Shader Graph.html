@@ -1,0 +1,779 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1"><style>:root{color-scheme:light}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Water in Shader Graph</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=JetBrains+Mono:wght@400;500;700&display=swap">
+
+<style>
+:root {
+  --ground: #F4F4F6;
+  --panel: #FFFFFF;
+  --ink: #16151A;
+  --ink-2: #4A4854;
+  --ink-3: #716F7D;
+  --rule: #D7D5DE;
+  --rule-soft: #E6E4EB;
+  --accent: #6D3E9E;
+  --warn: #92501B;
+  --warn-bg: #FAF2E9;
+  --ch-r: #B04A2C;
+  --ch-g: #34704A;
+  --ch-b: #2A5687;
+  --ch-a: #6C4A93;
+  --code-bg: #ECEAF1;
+  --code-ink: #191722;
+  --code-comment: #757083;
+  --shadow: 0 1px 2px rgba(22,21,26,.06), 0 8px 24px -16px rgba(22,21,26,.3);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ground: #0C0B0F;
+    --panel: #141317;
+    --ink: #E7E5EC;
+    --ink-2: #A5A2B0;
+    --ink-3: #7B7887;
+    --rule: #272531;
+    --rule-soft: #1C1A23;
+    --accent: #B98FE8;
+    --warn: #D9A268;
+    --warn-bg: #1D1710;
+    --ch-r: #E2855E;
+    --ch-g: #71BE86;
+    --ch-b: #7BACE0;
+    --ch-a: #B295D8;
+    --code-bg: #100E14;
+    --code-ink: #D8D5DF;
+    --code-comment: #736F80;
+    --shadow: 0 1px 2px rgba(0,0,0,.45), 0 8px 24px -16px rgba(0,0,0,.85);
+  }
+}
+:root[data-theme="dark"] {
+  --ground: #0C0B0F;
+  --panel: #141317;
+  --ink: #E7E5EC;
+  --ink-2: #A5A2B0;
+  --ink-3: #7B7887;
+  --rule: #272531;
+  --rule-soft: #1C1A23;
+  --accent: #B98FE8;
+  --warn: #D9A268;
+  --warn-bg: #1D1710;
+  --ch-r: #E2855E;
+  --ch-g: #71BE86;
+  --ch-b: #7BACE0;
+  --ch-a: #B295D8;
+  --code-bg: #100E14;
+  --code-ink: #D8D5DF;
+  --code-comment: #736F80;
+  --shadow: 0 1px 2px rgba(0,0,0,.45), 0 8px 24px -16px rgba(0,0,0,.85);
+}
+
+* { box-sizing: border-box; }
+
+body {
+  background: var(--ground);
+  color: var(--ink);
+  font-family: "Newsreader", Georgia, "Times New Roman", serif;
+  font-size: 18px;
+  line-height: 1.62;
+  -webkit-font-smoothing: antialiased;
+}
+
+.doc {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: 1.35rem;
+  padding: 0 1.25rem 6rem;
+}
+.doc > *,
+.doc > section > * { width: min(100%, 40rem); }
+.doc > .wide,
+.doc > section > .wide { width: min(100%, 58rem); }
+
+.masthead { border-bottom: 1px solid var(--rule); padding: 3.5rem 0 1.75rem; margin-bottom: .5rem; }
+.kicker {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: .68rem; font-weight: 500; letter-spacing: .16em;
+  text-transform: uppercase; color: var(--ink-3); margin: 0 0 1.1rem;
+}
+h1 {
+  font-family: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  font-weight: 700; font-size: clamp(2.3rem, 6.6vw, 3.9rem);
+  line-height: .97; letter-spacing: -.032em; margin: 0 0 1.1rem; text-wrap: balance;
+}
+h1 .thin { font-weight: 500; color: var(--ink-2); }
+.standfirst { font-size: 1.19rem; line-height: 1.55; color: var(--ink-2); max-width: 34rem; margin: 0; }
+.standfirst em { color: var(--ink); font-style: italic; }
+
+.callout {
+  background: var(--panel); border: 1px solid var(--rule); border-left: 3px solid var(--accent);
+  padding: 1.15rem 1.35rem; font-size: .92rem; line-height: 1.55; color: var(--ink-2);
+  box-shadow: var(--shadow);
+}
+.callout p { margin: 0 0 .7rem; }
+.callout p:last-child { margin-bottom: 0; }
+.callout strong { color: var(--ink); font-weight: 500; }
+.callout.warn { border-left-color: var(--warn); background: var(--warn-bg); }
+.callout.warn strong { color: var(--warn); }
+
+section { display: contents; }
+
+.sechead { margin: 3.2rem 0 0; display: flex; align-items: baseline; gap: .75rem; }
+.sechead .num {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: .72rem; font-weight: 700; color: var(--accent);
+  letter-spacing: .04em; flex: none; padding-top: .2rem;
+}
+h2 {
+  font-family: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  font-weight: 600; font-size: 1.6rem; line-height: 1.16;
+  letter-spacing: -.018em; margin: 0; text-wrap: balance;
+}
+h3 {
+  font-family: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  font-weight: 600; font-size: 1.02rem; letter-spacing: -.005em;
+  margin: 1.6rem 0 -.5rem; color: var(--ink);
+}
+p { margin: 0; }
+p + p { margin-top: -.2rem; }
+
+a { color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: 2px; }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 2px; }
+
+code, .mono { font-family: "JetBrains Mono", ui-monospace, "SFMono-Regular", monospace; font-size: .82em; }
+p code, li code, td code, dd code {
+  background: var(--code-bg); padding: .08em .34em; border-radius: 3px; color: var(--ink);
+}
+.node {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: .78em; background: var(--code-bg); border: 1px solid var(--rule);
+  padding: .05em .38em; border-radius: 3px; color: var(--ink); white-space: nowrap;
+}
+
+ul.plain, ol.plain { margin: 0; padding-left: 1.2rem; }
+ul.plain li, ol.plain li { margin-bottom: .45rem; }
+ul.plain li::marker, ol.plain li::marker { color: var(--ink-3); }
+ol.plain li::marker { font-family: "JetBrains Mono", monospace; font-size: .8rem; }
+
+.lede { font-size: 1.06rem; color: var(--ink-2); }
+
+figure {
+  margin: 1.4rem 0 .6rem; background: var(--panel); border: 1px solid var(--rule);
+  padding: 1.5rem 1.25rem 1rem; box-shadow: var(--shadow);
+}
+figure svg { display: block; width: 100%; height: auto; color: var(--ink); }
+figure svg .s-accent { stroke: var(--accent); }
+figure svg .f-accent { fill: var(--accent); }
+figure svg .box-accent { fill: var(--accent); fill-opacity: .09; stroke: var(--accent); }
+figcaption {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: .72rem; line-height: 1.55; color: var(--ink-3);
+  border-top: 1px solid var(--rule-soft); padding-top: .8rem; margin-top: 1.1rem;
+}
+figcaption b { color: var(--ink-2); font-weight: 700; }
+
+.tablewrap { overflow-x: auto; margin: 1.2rem 0 .4rem; }
+table {
+  width: 100%; border-collapse: collapse;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: .755rem; line-height: 1.5; min-width: 40rem;
+}
+th {
+  text-align: left; font-weight: 700; font-size: .64rem; letter-spacing: .1em;
+  text-transform: uppercase; color: var(--ink-3);
+  border-bottom: 1px solid var(--rule); padding: 0 1rem .6rem 0; vertical-align: bottom;
+}
+td {
+  padding: .75rem 1rem .75rem 0; border-bottom: 1px solid var(--rule-soft);
+  vertical-align: top; color: var(--ink-2);
+}
+td:first-child { color: var(--ink); font-weight: 500; }
+table.steps td:first-child { white-space: nowrap; color: var(--ink-3); font-weight: 700; width: 2.5rem; }
+table.steps td:nth-child(2) { color: var(--ink); font-weight: 500; white-space: nowrap; }
+.chip { display: inline-block; width: .6rem; height: .6rem; border-radius: 2px; margin-right: .45rem; vertical-align: baseline; }
+.chip-r { background: var(--ch-r); } .chip-g { background: var(--ch-g); }
+.chip-b { background: var(--ch-b); } .chip-a { background: var(--ch-a); }
+.yes { color: var(--ch-g); font-weight: 700; }
+.no  { color: var(--ch-r); font-weight: 700; }
+.part { color: var(--warn); font-weight: 700; }
+
+.spec {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 1px; background: var(--rule); border: 1px solid var(--rule); margin: 1.3rem 0 .4rem;
+}
+.spec > div { background: var(--panel); padding: 1rem 1.05rem; }
+.spec dt {
+  font-family: "JetBrains Mono", ui-monospace, monospace; font-size: .62rem;
+  letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3); margin-bottom: .4rem;
+}
+.spec dd {
+  margin: 0; font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: .85rem; font-weight: 500; color: var(--ink); line-height: 1.35;
+}
+.spec dd span { display: block; font-size: .67rem; font-weight: 400; color: var(--ink-3); margin-top: .3rem; }
+
+.code { margin: 1.25rem 0 .4rem; border: 1px solid var(--rule); background: var(--code-bg); }
+.code .label {
+  font-family: "JetBrains Mono", ui-monospace, monospace; font-size: .65rem;
+  letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3);
+  padding: .65rem 1rem; border-bottom: 1px solid var(--rule); background: var(--panel);
+  display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap;
+}
+.code .label b { color: var(--ink-2); font-weight: 700; }
+pre {
+  margin: 0; padding: 1rem 1.15rem; overflow-x: auto;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: .745rem; line-height: 1.7; color: var(--code-ink); tab-size: 2;
+}
+pre .c { color: var(--code-comment); font-style: italic; }
+pre .k { color: var(--accent); }
+
+.sources {
+  margin-top: 3.5rem; border-top: 1px solid var(--rule); padding-top: 1.4rem;
+  font-size: .87rem; line-height: 1.6; color: var(--ink-2);
+}
+.sources h2 { font-size: 1.05rem; margin-bottom: .9rem; }
+.sources ol { margin: 0; padding-left: 1.3rem; }
+.sources li { margin-bottom: .55rem; }
+.sources li::marker { color: var(--ink-3); font-family: "JetBrains Mono", monospace; font-size: .78rem; }
+
+@media (max-width: 640px) {
+  body { font-size: 17px; }
+  .doc { gap: 1.15rem; }
+  .masthead { padding-top: 2.5rem; }
+}
+</style>
+
+<div class="doc">
+
+<header class="masthead">
+  <p class="kicker">Build guide · Unity 6 URP · companion to Persistent Water Buffer</p>
+  <h1>Water in<br><span class="thin">Shader Graph</span></h1>
+  <p class="standfirst">More of this fits in Shader Graph than you'd expect, because Custom Render Texture is a first-class Shader Graph target with a node that hands you the previous frame. The solver <em>is</em> a graph. Three graphs and one small C# driver cover everything except the fog.</p>
+</header>
+
+<div class="callout">
+  <p><strong>The enabling fact.</strong> <span class="node">Create &gt; Shader Graph &gt; Custom Render Texture</span> makes a graph whose output drives a Custom Render Texture, and the <span class="node">Custom Render Texture Self</span> node <em>"outputs the double-buffered texture from the previous update."</em> That is the ping-pong, handled by the engine. You do not write a compute shader, you do not manage two RenderTextures, you do not write a Blit pass.</p>
+  <p><strong>There is a working compute version to steal from.</strong> Mirza Beig's <a href="https://github.com/MirzaBeig/Wave-Simulator">Wave Simulator</a> already implements the solver as a compute shader, licensed "do whatever you want with this." If you do not specifically want the solver in Shader Graph, start there and read §01 here only for what to add: an obstacle mask, foam and silt channels, and sleep tiers. Section 03 below applies either way, and his handling of it is better than mine.</p>
+  <p><strong>Scale assumption.</strong> This is written for bounded pools and flooded interiors — near-still water, centimetre-scale ripples, a camera that spends time close to the surface. None of the open-water machinery applies, and where the CS2 teardown describes ambient wave systems, the pool-scale answer is usually less of it or none.</p>
+  <p><strong>Untested.</strong> Node names and settings come from Unity's documentation; the graph structure and the HLSL are written for this document. I have not built it. Expect to fix things.</p>
+</div>
+
+<!-- ============ 00 ============ -->
+<section>
+<div class="sechead"><span class="num">00</span><h2>What fits and what doesn't</h2></div>
+
+<div class="tablewrap wide">
+<table>
+  <thead><tr><th>Piece</th><th>Shader Graph?</th><th>How</th></tr></thead>
+  <tbody>
+    <tr><td>Wave solver</td><td class="yes">Yes</td><td>Custom Render Texture graph + <span class="node">Custom Render Texture Self</span>, double-buffered</td></tr>
+    <tr><td>Neighbour taps for the Laplacian</td><td class="part">Custom Function</td><td>Four <span class="node">Sample Texture 2D LOD</span> nodes works, but one Custom Function is cleaner</td></tr>
+    <tr><td>Foam / silt advection</td><td class="yes">Yes</td><td>Same graph, second half. Backtrace UV, sample Self.</td></tr>
+    <tr><td>Impulse injection</td><td class="part">Awkward</td><td>Shader Graph has no array property. Use an impulse RT, or a StructuredBuffer via Custom Function.</td></tr>
+    <tr><td>Fixed timestep / substeps</td><td class="no">No</td><td>C#. <code>updateMode = OnDemand</code> plus an accumulator. This is not optional.</td></tr>
+    <tr><td>Surface normals, foam, debris</td><td class="yes">Yes</td><td>Lit graph sampling the state CRT in world space</td></tr>
+    <tr><td>Refraction and depth fog</td><td class="yes">Yes</td><td><span class="node">Scene Color</span> and <span class="node">Scene Depth</span>, with URP settings enabled</td></tr>
+    <tr><td>Vertex displacement</td><td class="yes">Yes</td><td>Vertex <span class="node">Position</span> block. Pre-subdivide the mesh.</td></tr>
+    <tr><td>Tessellation</td><td class="no">Not in URP</td><td>HDRP's Shader Graph exposes it; URP's does not in Unity 6.</td></tr>
+    <tr><td>Volumetric fog coupling</td><td class="no">No</td><td>URP has no fog volume shader stage. This stays a render feature.</td></tr>
+    <tr><td>SSR</td><td class="no">No</td><td>Use URP's own SSR (Unity 7) or the reflection probe path.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<figure class="wide">
+<svg viewBox="0 0 880 362" role="img" aria-label="Asset wiring, top to bottom: a baked mask and an impulse render texture feed the solver Shader Graph, which drives a material, which drives a double-buffered Custom Render Texture; that texture loops back into the solver through the Self node, and feeds the water material downstream. A C# driver calls Update on the texture.">
+  <defs>
+    <marker id="wa" viewBox="0 0 10 8" refX="9" refY="4" markerWidth="8" markerHeight="7" orient="auto">
+      <polygon points="0,0 10,4 0,8" fill="currentColor"/>
+    </marker>
+    <marker id="wb" viewBox="0 0 10 8" refX="9" refY="4" markerWidth="8" markerHeight="7" orient="auto">
+      <polygon points="0,0 10,4 0,8" class="f-accent"/>
+    </marker>
+  </defs>
+
+  <!-- inputs -->
+  <rect x="20" y="28" width="180" height="40" fill="none" stroke="currentColor" stroke-width="1.3" opacity=".7"/>
+  <text x="110" y="53" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10.5" fill="currentColor">Mask.png (baked)</text>
+
+  <rect x="20" y="78" width="180" height="40" fill="none" stroke="currentColor" stroke-width="1.3" opacity=".7"/>
+  <text x="110" y="103" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10.5" fill="currentColor">ImpulseRT</text>
+
+  <line x1="200" y1="48" x2="292" y2="56" stroke="currentColor" stroke-width="1.3" marker-end="url(#wa)"/>
+  <line x1="200" y1="98" x2="292" y2="78" stroke="currentColor" stroke-width="1.3" marker-end="url(#wa)"/>
+
+  <!-- driver -->
+  <rect x="20" y="190" width="180" height="58" class="box-accent" stroke-width="2"/>
+  <text x="110" y="213" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10.5" class="f-accent">WaterPool.cs</text>
+  <text x="110" y="229" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" class="f-accent" opacity=".75">accumulator, impulses</text>
+
+  <line x1="200" y1="219" x2="292" y2="219" stroke="currentColor" stroke-width="1.6" class="s-accent" marker-end="url(#wb)"/>
+  <text x="246" y="210" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" class="f-accent">Update()</text>
+
+  <!-- pipeline column -->
+  <rect x="300" y="32" width="240" height="52" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <text x="420" y="53" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10.5" fill="currentColor">Solver.shadergraph</text>
+  <text x="420" y="69" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" fill="currentColor" opacity=".5">Custom Render Texture target</text>
+
+  <line x1="420" y1="84" x2="420" y2="112" stroke="currentColor" stroke-width="1.3" marker-end="url(#wa)"/>
+
+  <rect x="300" y="120" width="240" height="40" fill="none" stroke="currentColor" stroke-width="1.3" opacity=".7"/>
+  <text x="420" y="145" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10.5" fill="currentColor">Solver.mat</text>
+
+  <line x1="420" y1="160" x2="420" y2="184" stroke="currentColor" stroke-width="1.3" marker-end="url(#wa)"/>
+
+  <rect x="300" y="192" width="240" height="62" class="box-accent" stroke-width="2"/>
+  <text x="420" y="214" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10.5" class="f-accent">PoolState.asset</text>
+  <text x="420" y="229" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" class="f-accent" opacity=".75">CustomRenderTexture</text>
+  <text x="420" y="243" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" class="f-accent" opacity=".75">double buffered, RGBA Half</text>
+
+  <line x1="420" y1="254" x2="420" y2="278" stroke="currentColor" stroke-width="1.3" marker-end="url(#wa)"/>
+  <text x="430" y="270" font-family="JetBrains Mono, monospace" font-size="9" fill="currentColor" opacity=".55">state texture</text>
+
+  <rect x="300" y="286" width="240" height="52" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <text x="420" y="307" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10.5" fill="currentColor">Water.mat</text>
+  <text x="420" y="323" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" fill="currentColor" opacity=".5">Surface.shadergraph (Lit)</text>
+
+  <!-- self loop, clear lane on the right -->
+  <path d="M 540 210 L 720 210 L 720 58 L 548 58" fill="none" stroke="currentColor" stroke-width="1.4" opacity=".65" stroke-dasharray="5 4" marker-end="url(#wa)"/>
+  <text x="732" y="130" font-family="JetBrains Mono, monospace" font-size="9.5" fill="currentColor" opacity=".55">Custom Render</text>
+  <text x="732" y="144" font-family="JetBrains Mono, monospace" font-size="9.5" fill="currentColor" opacity=".55">Texture Self</text>
+  <text x="732" y="162" font-family="JetBrains Mono, monospace" font-size="9" fill="currentColor" opacity=".4">last frame&#8217;s state</text>
+
+  <!-- output -->
+  <rect x="620" y="286" width="240" height="52" fill="none" stroke="currentColor" stroke-width="1.3" opacity=".7"/>
+  <text x="740" y="307" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10.5" fill="currentColor">water plane</text>
+  <text x="740" y="323" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" fill="currentColor" opacity=".5">pre-subdivided mesh</text>
+  <line x1="540" y1="312" x2="612" y2="312" stroke="currentColor" stroke-width="1.3" marker-end="url(#wa)"/>
+</svg>
+<figcaption><b>Fig. 1</b> — Six assets. The dashed loop is the whole trick: the CRT feeds its own previous frame back into the graph that writes it, and Unity handles the buffer swap. Everything the solver needs is a texture, which is why it can be a graph and not a compute shader.</figcaption>
+</figure>
+</section>
+
+<!-- ============ 01 ============ -->
+<section>
+<div class="sechead"><span class="num">01</span><h2>Graph one: the solver</h2></div>
+
+<p><span class="node">Create &gt; Shader Graph &gt; Custom Render Texture</span>. The CRT asset settings that matter:</p>
+
+<dl class="spec wide">
+  <div><dt>Material</dt><dd>Solver.mat<span>the material made from this graph</span></dd></div>
+  <div><dt>Update Mode</dt><dd>On Demand<span>not Realtime — you need the timestep, see §03</span></dd></div>
+  <div><dt>Double Buffered</dt><dd>enabled<span>required for the Self node to return anything</span></dd></div>
+  <div><dt>Initialization Mode</dt><dd>On Demand<span>call Initialize() once, to clear to flat</span></dd></div>
+  <div><dt>Format</dt><dd>RGBA Half<span>height is signed and feeds back; 8-bit stair-steps within seconds</span></dd></div>
+  <div><dt>Wrap / Filter</dt><dd>Clamp / Bilinear<span>clamp keeps edge taps from reading across the pool</span></dd></div>
+</dl>
+
+<h3>Properties to expose</h3>
+
+<div class="tablewrap wide">
+<table>
+  <thead><tr><th>Property</th><th>Type</th><th>Default</th><th>Purpose</th></tr></thead>
+  <tbody>
+    <tr><td>_Mask</td><td>Texture2D</td><td>white</td><td>1 = water, 0 = obstacle. Baked from level geometry.</td></tr>
+    <tr><td>_Impulses</td><td>Texture2D</td><td>black</td><td>This frame's disturbances. See §02.</td></tr>
+    <tr><td>_WaveSpeed</td><td>Float</td><td>2.2</td><td>m/s. √(g·depth) for the pool's typical depth.</td></tr>
+    <tr><td>_Dt</td><td>Float</td><td>0.00833</td><td>Set from C#. Never read Time here.</td></tr>
+    <tr><td>_Dx</td><td>Float</td><td>0.0625</td><td>Metres per texel. Pool size ÷ resolution.</td></tr>
+    <tr><td>_Damping</td><td>Float</td><td>0.995</td><td>Per step. Lower = shorter-lived ripples.</td></tr>
+    <tr><td>_FoamDecay / _SiltDecay</td><td>Float</td><td>0.97 / 0.995</td><td>Per step.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h3>Node order</h3>
+
+<div class="tablewrap wide">
+<table class="steps">
+  <thead><tr><th></th><th>Node</th><th>Wiring</th></tr></thead>
+  <tbody>
+    <tr><td>1</td><td>Custom Render Texture Self</td><td>2D output → the Custom Function's <code>Self</code> input. This is last frame's <span class="c-r">R</span>,<span class="c-g">G</span>,<span class="c-b">B</span>,<span class="c-a">A</span>.</td></tr>
+    <tr><td>2</td><td>Custom Render Texture Size</td><td>Width / Height → <code>1 / size</code> for the texel step. Do not hardcode 256.</td></tr>
+    <tr><td>3</td><td>UV</td><td>UV0 → the Custom Function's <code>uv</code> input.</td></tr>
+    <tr><td>4</td><td>Sample Texture 2D</td><td>_Mask at UV0 → <code>mask</code> input.</td></tr>
+    <tr><td>5</td><td>Sample Texture 2D</td><td>_Impulses at UV0 → added after the solve.</td></tr>
+    <tr><td>6</td><td>Custom Function</td><td>The solve. String or File mode; the HLSL is in the appendix.</td></tr>
+    <tr><td>7</td><td>Add</td><td>Solve result + impulse sample.</td></tr>
+    <tr><td>8</td><td>Multiply</td><td>× mask, so obstacle texels stay zero.</td></tr>
+    <tr><td>9</td><td>Fragment · Base Color</td><td>The RGB. Alpha goes to the Alpha block.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<div class="callout warn">
+  <p><strong>The one that will catch you.</strong> Unity's docs state that <em>"the Custom Render Texture update loop runs before any rendering operations,"</em> so the graph has no access to scene depth, normals or colour. The obstacle mask must be a baked texture. You cannot sample the depth buffer to find where the walls are.</p>
+</div>
+
+<p>You <em>can</em> do the Laplacian with four <span class="node">Sample Texture 2D LOD</span> nodes and an <span class="node">Add</span> tree instead of a Custom Function, sampling <span class="node">Custom Render Texture Self</span> at UV ± texel offsets. It works and it is more honest to the node-graph spirit. It is also nine nodes to express one line, and the reflective-boundary branch is a <span class="node">Branch</span> per neighbour on top of that. Use the Custom Function.</p>
+</section>
+
+<!-- ============ 02 ============ -->
+<section>
+<div class="sechead"><span class="num">02</span><h2>Injection, and Shader Graph's array problem</h2></div>
+
+<p>Shader Graph has no array or StructuredBuffer property type. You cannot expose "up to 64 impulses" as a blackboard property and loop over it in nodes. Two ways around it, and they land differently.</p>
+
+<h3>Option A — an impulse render texture (recommended)</h3>
+
+<p>A small RT, same resolution as the state, cleared to black each frame. C# draws one quad per impulse into it with a <span class="node">CommandBuffer</span>, using an additive unlit material with a radial falloff texture. The solver samples it once and adds.</p>
+
+<p>This is structurally what CS2 does — cards rasterised into a buffer — minus the particle system. It costs one clear and a handful of tiny quads, it needs no shader-side loop, and it gives you a free upgrade path: when you eventually want authored splashes, point a VFX Graph output at the same RT and both writers coexist.</p>
+
+<h3>Option B — StructuredBuffer through a Custom Function file</h3>
+
+<p>A Custom Function node in File mode includes an <code>.hlsl</code> you write, and that file can declare <code>StructuredBuffer&lt;Impulse&gt; _Impulses;</code> at global scope. Bind it from C# with <code>material.SetBuffer</code>. The loop lives in HLSL.</p>
+
+<p>Fewer moving parts at runtime, but the buffer is invisible to the graph — no preview, no inspector, and a silent black screen if the binding is missing. Worth it only if you are injecting hundreds of impulses per frame, which for a survival horror game you are not.</p>
+</section>
+
+<!-- ============ 03 ============ -->
+<section>
+<div class="sechead"><span class="num">03</span><h2>The timestep, which Shader Graph cannot own</h2></div>
+
+<p class="lede">Set Update Mode to Realtime and the solver steps once per rendered frame at whatever dt the frame took. That is exactly the failure mode from the design note.</p>
+
+<p>The leapfrog scheme is stable only while <code>c·dt/dx ≤ 1/√2</code>. A frame hitch pushes dt past the bound, the state goes NaN, and because the CRT is persistent it stays NaN. The pool is dead for the rest of the session and nothing clears it.</p>
+
+<p>So: <span class="node">Update Mode: On Demand</span>, and a C# driver that steps at a fixed rate. The cleanest mechanism is the one the Wave Simulator uses — drive the whole thing from <code>FixedUpdate()</code> and let Unity own the fixed-rate loop, since it already substeps when frames run slow and already caps catch-up at <code>Time.maximumDeltaTime</code>. A loop counter inside <code>FixedUpdate</code> gives you extra substeps for deeper water. The manual accumulator in the appendix does the same job with more code; use it only if you need the solver decoupled from the physics rate.</p>
+
+<p>The shape of the accumulator version, for reference:</p>
+
+<div class="code wide">
+  <div class="label"><span>the non-negotiable part</span><b>WaterPool.cs</b></div>
+<pre>_accumulator += Mathf.Min(Time.deltaTime, FixedDt * MaxSubsteps);
+
+int steps = 0;
+while (_accumulator &gt;= FixedDt &amp;&amp; steps++ &lt; MaxSubsteps)
+{
+    _solverMat.SetFloat(DtId, FixedDt);
+    _crt.Update();            <span class="c">// one substep; CRT swaps its own buffers</span>
+    _accumulator -= FixedDt;
+
+    <span class="c">// impulses apply on the first substep only, or they get injected N times</span>
+    if (steps == 1) ClearImpulseRT();
+}</pre>
+</div>
+
+<p>With <code>FixedDt = 1/120</code> and <code>_Dx = 0.0625</code>, you are stable up to a wave speed of 5.3 m/s — deeper than any pool you are likely to build. <code>MaxSubsteps = 4</code> means a bad frame loses simulation time rather than stability, which is the correct trade.</p>
+</section>
+
+<!-- ============ 04 ============ -->
+<section>
+<div class="sechead"><span class="num">04</span><h2>Graph two: the surface</h2></div>
+
+<p>A normal <span class="node">Lit</span> Shader Graph, Surface Type <span class="node">Transparent</span>. The important difference from the CS2 shader is that your state texture is world-space, so there is no reprojection chain — one sample at the world XZ is already correct. That deletes about forty lines of the original.</p>
+
+<h3>World position to pool UV</h3>
+
+<div class="tablewrap wide">
+<table class="steps">
+  <thead><tr><th></th><th>Node</th><th>Wiring</th></tr></thead>
+  <tbody>
+    <tr><td>1</td><td>Position</td><td>Space: <span class="node">World</span> → Split</td></tr>
+    <tr><td>2</td><td>Split → Combine</td><td>R and B outputs → a Vector2. That's world XZ.</td></tr>
+    <tr><td>3</td><td>Subtract, Divide</td><td><code>(XZ − _PoolMin) / (_PoolMax − _PoolMin)</code> → pool UV, 0–1</td></tr>
+    <tr><td>4</td><td>Sample Texture 2D</td><td>_StateTex at pool UV. <span class="c-r">R</span>=height <span class="c-g">G</span>=prev <span class="c-b">B</span>=foam <span class="c-a">A</span>=silt</td></tr>
+  </tbody>
+</table>
+</div>
+
+<p>Expose <code>_PoolMin</code> and <code>_PoolMax</code> as Vector2 properties and set them from the same C# component that owns the CRT, so the shader and the solver can never disagree about where the pool is.</p>
+
+<h3>Normals</h3>
+
+<p>Two routes. <span class="node">Normal From Height</span> on the R channel is one node and uses screen derivatives — fast, and adequate at a distance. It gets soft when the surface is near-edge-on to the camera, which for a first-person game standing in the water is most of the time.</p>
+
+<p>The better route is explicit neighbour taps, same as the solver: four <span class="node">Sample Texture 2D</span> at UV ± one texel, then <span class="node">Normal From Texture</span>, or a Custom Function returning the cross product of the two gradient vectors. Because the buffer is world-space, the texel step is a known world distance, so the normal is correctly scaled at every viewing angle. This is the one place worth spending nodes.</p>
+
+<p>Then combine, in this order, matching the CS2 assembly:</p>
+
+<ol class="plain">
+  <li>Ripple normal from the state texture's <span class="c-r">R</span> gradient.</li>
+  <li>Ambient surface detail. At pool scale this should be small or absent. CS2's three-octave loop exists because Overpass has moving canal water; a stagnant flooded room wants near-still water with fine chop, which is two scrolling normal maps at low strength via <span class="node">Tiling And Offset</span> and <span class="node">Normal Blend</span>. Try it with none at all first — for still water the interaction buffer <em>is</em> the surface, and adding ambient waves on top mostly hides your ripples.</li>
+  <li>Foam normal, masked by <span class="c-b">B</span>.</li>
+  <li><span class="node">Normal Blend</span> (Mode: Reoriented) between each pair, then into the Fragment <span class="node">Normal (Tangent Space)</span> block.</li>
+</ol>
+
+<h3>Foam and silt</h3>
+
+<p>Two <span class="node">Sample Texture 2D</span> of a foam texture at different <span class="node">Tiling And Offset</span> scales and scroll speeds, combined with <span class="node">Maximum</span> — that is CS2's trick for hiding tiling, and it costs one extra sample. Mask the result with the <span class="c-b">B</span> channel, add a little <span class="node">Simple Noise</span> to break the mask edge, and <span class="node">Lerp</span> into Base Color.</p>
+
+<p>Silt (<span class="c-a">A</span>) does two jobs: it darkens Base Color, and its gradient offsets the UV of the debris texture so trails push the scum apart. The second is what sells movement through standing water.</p>
+
+<h3>Refraction and depth</h3>
+
+<div class="tablewrap wide">
+<table class="steps">
+  <thead><tr><th></th><th>Node</th><th>Wiring</th></tr></thead>
+  <tbody>
+    <tr><td>1</td><td>Screen Position</td><td>Mode: <span class="node">Default</span></td></tr>
+    <tr><td>2</td><td>Add</td><td>+ normal.xy × <code>_RefractStrength</code> × min(limit, waterDepth)</td></tr>
+    <tr><td>3</td><td>Scene Color</td><td>at the offset screen position</td></tr>
+    <tr><td>4</td><td>Scene Depth</td><td>Mode: <span class="node">Eye</span>, at the same offset position</td></tr>
+    <tr><td>5</td><td>Subtract</td><td>sceneDepth − Screen Position (Raw).w = water column depth</td></tr>
+    <tr><td>6</td><td>Lerp</td><td>refracted colour → fog colour, by <code>1 − exp(−depth × density)</code></td></tr>
+  </tbody>
+</table>
+</div>
+
+<div class="callout warn">
+  <p><strong>URP settings this depends on.</strong> <span class="node">Scene Color</span> needs <em>Opaque Texture</em> enabled on the URP asset, and <span class="node">Scene Depth</span> needs <em>Depth Texture</em>. Both are off in some URP templates and the nodes fail quietly.</p>
+  <p><strong>The consequence nobody mentions.</strong> URP's opaque texture contains only opaque geometry. Anything transparent behind the water — another water surface, particles, glass — is not in it, so it will not refract and will not receive the water's depth fog. For overlapping pools, sort them and accept it, or render the far one into the opaque pass.</p>
+  <p><strong>Scale the offset by depth.</strong> Clamping the refraction offset by the water column depth is what stops shallow edges from smearing above-water pixels through the surface. It is the single most visible correctness fix in the whole surface shader.</p>
+</div>
+</section>
+
+<!-- ============ 05 ============ -->
+<section>
+<div class="sechead"><span class="num">05</span><h2>Displacement, and the tessellation gap</h2></div>
+
+<p>Halo 3's lesson was to displace real geometry rather than fake it with normals. At pool scale the amplitude is centimetres, so this earns its keep in two specific places rather than everywhere: the silhouette of a ripple ring seen edge-on from a low first-person camera, and the waterline where the surface meets a wall or a body. Everywhere else the normal map does the work. In Shader Graph the displacement itself is trivial:</p>
+
+<ol class="plain">
+  <li><span class="node">Position</span> (Space: World) → pool UV, as in §04.</li>
+  <li><span class="node">Sample Texture 2D LOD</span> — <em>LOD</em>, not the plain node. The vertex stage has no derivatives, and the plain Sample node will not compile there.</li>
+  <li>R channel × <code>_DisplaceScale</code> → add to the Y of <span class="node">Position</span> (Space: Object, converted) → Vertex <span class="node">Position</span> block.</li>
+</ol>
+
+<p>The gap is that URP's Shader Graph does not expose a tessellation option in Unity 6 — HDRP's does. Since you are heading to URP, the practical answer is a pre-subdivided plane: at 16 texels per metre, a vertex every 12–25 cm is enough to catch a wave silhouette, which for a 16 m pool is a 64×64 to 128×128 grid. That is 4k–16k verts sitting in a room you are already rendering, which is nothing. Build it once with a small editor script and reuse it.</p>
+
+<p>If you want real adaptive tessellation later, it exists as a community modification to the URP Shader Graph subshader template rather than as a checkbox. Treat it as an optimisation, not a prerequisite.</p>
+</section>
+
+<!-- ============ 06 ============ -->
+<section>
+<div class="sechead"><span class="num">06</span><h2>What stays outside</h2></div>
+
+<p>Two things, and both are structural rather than a matter of effort.</p>
+
+<p><strong>The volumetric fog coupling.</strong> Godot has a fog shader stage where a shader runs per froxel and writes DENSITY and EMISSION. URP has no equivalent stage, so there is nothing for Shader Graph to target — the murk-as-volume idea needs a ScriptableRendererFeature that injects into a volumetric buffer you own. Until you build that, the fallback is the analytic depth fog in step 6 of §04, which is what CS2 does and looks fine; you just lose light shafts through the water and the continuous transition when the camera goes under.</p>
+
+<p><strong>Screen-space reflections.</strong> The march is a loop with a data-dependent early exit, which a node graph cannot express. A Custom Function could hold it, but you would be writing the whole thing in HLSL inside a node, at which point it is a hand-written shader wearing a graph as a hat. Use URP's own SSR, or fall back to a reflection probe with the <span class="node">Reflection Probe</span> node and accept a static reflection — for enclosed flooded rooms with little to reflect, that is often the honest choice anyway.</p>
+
+<p>Worth saying plainly: the surface graph will end up with two or three Custom Function nodes carrying most of the real math — the Laplacian, the gradient normals, and whatever ambient detail survives. That is the normal shape of a serious Shader Graph, not a failure. The graph earns its keep as the material interface, the preview loop, and the wiring you will actually be changing; the dense per-pixel math lives in HLSL either way.</p>
+</section>
+
+<!-- ============ appendix ============ -->
+<section>
+<div class="sechead"><span class="num">A</span><h2>Appendix</h2></div>
+
+<p>Custom Function nodes in File mode expect a function named <code>&lt;Name&gt;_float</code> with all inputs and outputs as parameters. Precision suffix must match the node's precision setting.</p>
+
+<div class="code wide">
+  <div class="label"><span>solver custom function</span><b>WaterSolve.hlsl · Custom Function, File mode, name "WaterSolve"</b></div>
+<pre><span class="c">// Inputs:  Self (Texture2D + SamplerState), uv (float2), texel (float2),</span>
+<span class="c">//          mask (float), waveSpeed, dt, dx, damping, foamDecay, siltDecay (floats)</span>
+<span class="c">// Output:  state (float4)</span>
+
+void WaterSolve_float(
+    UnityTexture2D Self, UnitySamplerState SS, float2 uv, float2 texel,
+    float mask, float waveSpeed, float dt, float dx,
+    float damping, float foamDecay, float siltDecay,
+    out float4 state)
+{
+    if (mask &lt; 0.5) { state = 0; return; }
+
+    float4 c = SAMPLE_TEXTURE2D_LOD(Self, SS, uv, 0);
+    float  h = c.r, hPrev = c.g;
+
+    <span class="c">// Neighbours. Clamp sampling means an off-grid tap returns the edge texel,</span>
+    <span class="c">// which is already a reflective boundary for the outer rim.</span>
+    float hL = SAMPLE_TEXTURE2D_LOD(Self, SS, uv - float2(texel.x, 0), 0).r;
+    float hR = SAMPLE_TEXTURE2D_LOD(Self, SS, uv + float2(texel.x, 0), 0).r;
+    float hD = SAMPLE_TEXTURE2D_LOD(Self, SS, uv - float2(0, texel.y), 0).r;
+    float hU = SAMPLE_TEXTURE2D_LOD(Self, SS, uv + float2(0, texel.y), 0).r;
+
+    float lap = hL + hR + hD + hU - 4.0 * h;
+
+    float k    = waveSpeed * dt / dx;      <span class="c">// C# guarantees k &lt;= 0.707</span>
+    float hNew = (2.0 * h - hPrev + k * k * lap) * damping;
+
+    <span class="c">// Advect foam and silt along the surface slope. Cheap stand-in for a</span>
+    <span class="c">// pressure solve; see the design note on why the full solver is overkill.</span>
+    float2 grad = float2(hR - hL, hU - hD) * 0.5;
+    float2 back = uv - grad * dt * 60.0;
+    float4 adv  = SAMPLE_TEXTURE2D_LOD(Self, SS, back, 0);
+
+    float foam = adv.b * foamDecay;
+    float silt = adv.a * siltDecay;
+
+    <span class="c">// Breaking crests make their own foam: steep, rising, locally convex.</span>
+    float rising = (hNew - h) / max(dt, 1e-5);
+    if (length(grad) &gt; 0.45 &amp;&amp; rising &gt; 4.0 &amp;&amp; lap &lt; -4.0)
+        foam = saturate(foam + length(grad) * 0.5);
+
+    <span class="c">// Kill NaN before it becomes permanent. Cheap insurance on a buffer</span>
+    <span class="c">// that feeds itself forever.</span>
+    hNew = clamp(hNew, -4.0, 4.0);
+    state = float4(any(isnan(hNew)) ? 0 : hNew, h, saturate(foam), saturate(silt));
+}</pre>
+</div>
+
+<div class="code wide">
+  <div class="label"><span>world-space gradient normal for the surface graph</span><b>WaterNormal.hlsl</b></div>
+<pre><span class="c">// The texel step is a known world distance, so the normal is correctly</span>
+<span class="c">// scaled at any viewing angle. This is what Normal From Height can't do.</span>
+
+void WaterNormal_float(
+    UnityTexture2D State, UnitySamplerState SS, float2 uv, float2 texel,
+    float metresPerTexel, float strength,
+    out float3 normalTS)
+{
+    float hL = SAMPLE_TEXTURE2D(State, SS, uv - float2(texel.x, 0)).r;
+    float hR = SAMPLE_TEXTURE2D(State, SS, uv + float2(texel.x, 0)).r;
+    float hD = SAMPLE_TEXTURE2D(State, SS, uv - float2(0, texel.y)).r;
+    float hU = SAMPLE_TEXTURE2D(State, SS, uv + float2(0, texel.y)).r;
+
+    float2 d = float2(hR - hL, hU - hD) / (2.0 * metresPerTexel) * strength;
+    normalTS = normalize(float3(-d.x, -d.y, 1.0));
+}</pre>
+</div>
+
+<div class="code wide">
+  <div class="label"><span>driver: fixed timestep, impulse queue, LOD tiers</span><b>WaterPool.cs</b></div>
+<pre>using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+[RequireComponent(typeof(MeshRenderer))]
+public sealed class WaterPool : MonoBehaviour
+{
+    public enum Tier { Active, Warm, Sleeping }
+
+    [SerializeField] CustomRenderTexture _state;      <span class="c">// double buffered, RGBA Half</span>
+    [SerializeField] RenderTexture       _impulseRT;
+    [SerializeField] Material            _solverMat;
+    [SerializeField] Material            _surfaceMat;
+    [SerializeField] Material            _impulseMat;  <span class="c">// additive, radial falloff</span>
+    [SerializeField] Bounds              _poolBounds;
+
+    const float FixedDt     = 1f / 120f;   <span class="c">// stable to c = 5.3 m/s at 16 tex/m</span>
+    const int   MaxSubsteps = 4;
+
+    static readonly int DtId   = Shader.PropertyToID("_Dt");
+    static readonly int DxId   = Shader.PropertyToID("_Dx");
+    static readonly int MinId  = Shader.PropertyToID("_PoolMin");
+    static readonly int MaxId  = Shader.PropertyToID("_PoolMax");
+
+    readonly List&lt;Vector4&gt; _pending = new();   <span class="c">// xy = local pos, z = radius, w = strength</span>
+    float _accumulator;
+    int   _framesAsleep;
+    Mesh  _quad;
+    CommandBuffer _cb;
+
+    public Tier CurrentTier { get; set; } = Tier.Active;
+
+    void Start()
+    {
+        <span class="c">// One source of truth for the pool's extents, shared by both graphs.</span>
+        Vector2 min = new(_poolBounds.min.x, _poolBounds.min.z);
+        Vector2 max = new(_poolBounds.max.x, _poolBounds.max.z);
+        _solverMat.SetVector(MinId, min);  _solverMat.SetVector(MaxId, max);
+        _surfaceMat.SetVector(MinId, min); _surfaceMat.SetVector(MaxId, max);
+        _solverMat.SetFloat(DxId, (max.x - min.x) / _state.width);
+
+        _quad = BuildUnitQuad();
+        _cb   = new CommandBuffer { name = "Water impulses" };
+        _state.Initialize();
+    }
+
+    <span class="c">// Call from gameplay: footsteps, impacts, drips.</span>
+    public void AddImpulse(Vector3 worldPos, float radius, float strength)
+    {
+        if (CurrentTier == Tier.Sleeping) Wake();
+        Vector3 l = worldPos - _poolBounds.min;
+        Vector3 s = _poolBounds.size;
+        _pending.Add(new Vector4(l.x / s.x, l.z / s.z, radius / s.x, strength));
+    }
+
+    void Update()
+    {
+        if (CurrentTier == Tier.Sleeping) { _framesAsleep++; return; }
+
+        int stride = CurrentTier == Tier.Warm ? 4 : 1;
+        if (Time.frameCount % stride != 0) return;
+
+        RenderImpulses();
+
+        _accumulator += Mathf.Min(Time.deltaTime * stride, FixedDt * MaxSubsteps);
+
+        int steps = 0;
+        while (_accumulator &gt;= FixedDt &amp;&amp; steps &lt; MaxSubsteps)
+        {
+            _solverMat.SetFloat(DtId, FixedDt);
+            _state.Update();              <span class="c">// one substep, CRT swaps its own buffers</span>
+            _accumulator -= FixedDt;
+            steps++;
+
+            <span class="c">// impulses land once, not once per substep</span>
+            if (steps == 1 &amp;&amp; _pending.Count &gt; 0) ClearImpulses();
+        }
+    }
+
+    void RenderImpulses()
+    {
+        _cb.Clear();
+        _cb.SetRenderTarget(_impulseRT);
+        if (_pending.Count == 0) { _cb.ClearRenderTarget(false, true, Color.clear); }
+        else
+        {
+            _cb.ClearRenderTarget(false, true, Color.clear);
+            foreach (var im in _pending)
+            {
+                var m = Matrix4x4.TRS(
+                    new Vector3(im.x * 2f - 1f, im.y * 2f - 1f, 0f),
+                    Quaternion.identity,
+                    new Vector3(im.z * 2f, im.z * 2f, 1f));
+                var props = new MaterialPropertyBlock();
+                props.SetFloat("_Strength", im.w);
+                _cb.DrawMesh(_quad, m, _impulseMat, 0, 0, props);
+            }
+        }
+        Graphics.ExecuteCommandBuffer(_cb);
+    }
+
+    void ClearImpulses() =&gt; _pending.Clear();
+
+    void Wake()
+    {
+        <span class="c">// Water settles while you're away. Resuming a frozen ripple reads as a bug.</span>
+        _solverMat.SetFloat(DtId, 0f);
+        for (int i = 0; i &lt; Mathf.Min(_framesAsleep / 8, 30); i++) _state.Update();
+        _framesAsleep = 0;
+        CurrentTier   = Tier.Active;
+    }
+
+    static Mesh BuildUnitQuad()
+    {
+        var m = new Mesh { name = "ImpulseQuad" };
+        m.vertices  = new[] { new Vector3(-1,-1,0), new Vector3(1,-1,0),
+                              new Vector3(-1, 1,0), new Vector3(1, 1,0) };
+        m.uv        = new[] { Vector2.zero, Vector2.right, Vector2.up, Vector2.one };
+        m.triangles = new[] { 0, 2, 1, 2, 3, 1 };
+        return m;
+    }
+}</pre>
+</div>
+
+<div class="callout warn">
+  <p><strong>Things I would check first when it doesn't work.</strong> The CRT is not Double Buffered, so <span class="node">Self</span> returns black. Update Mode is Realtime, so your C# <code>Update()</code> calls are fighting the engine's. The state format is 8-bit, so the height channel clips negatives and only half the wave survives. <code>Initialize()</code> was never called, so the buffer starts as garbage rather than flat. Or the plain <span class="node">Sample Texture 2D</span> is in the vertex stage where it cannot compile — it must be the LOD variant.</p>
+</div>
+</section>
+
+<div class="sources">
+  <h2>Sources</h2>
+  <ol>
+    <li><a href="https://claude.ai/code/artifact/98e81452-e462-45ea-8faf-e92acb2ab30f">Persistent Water Buffer</a> — the design this implements, and <a href="https://claude.ai/code/artifact/897bd265-72fb-4b4d-be11-c6099fced369">CS2 Water Teardown</a> for where the technique comes from.</li>
+    <li><a href="https://docs.unity3d.com/Packages/com.unity.shadergraph@17.0/manual/Custom-Render-Texture-Example.html">Shader Graph: Example Custom Render Texture with Shader Graph</a>. The Custom Render Texture target, the Self / Size / Slice nodes, double-buffering, and the "update loop runs before any rendering operations" limitation.</li>
+    <li><a href="https://docs.unity3d.com/6000.3/Documentation/Manual/class-CustomRenderTexture-introduction.html">Unity Manual: Introduction to Custom Render Textures</a> and <a href="https://docs.unity3d.com/ScriptReference/CustomRenderTexture.html">the CustomRenderTexture scripting reference</a> for <code>Initialize</code>, <code>Update</code>, <code>updateMode</code> and <code>doubleBuffered</code>.</li>
+    <li><a href="https://www.patreon.com/posts/adding-into-urp-130160596">Minions Art, "Adding Tessellation into URP Shader Graph (Unity 6)"</a> — the workaround referenced in §05, and the evidence that it is not a built-in option.</li>
+    <li><a href="https://matthias-research.github.io/pages/publications/hfFluid.pdf">Müller et al.</a> for the breaking-crest detection conditions used in the solver function.</li>
+  </ol>
+</div>
+
+</div>
+
+</body></html>

@@ -1,0 +1,946 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1"><style>:root{color-scheme:light}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found]){display:none!important}</style></head><body>
+<title>CS2 Water Teardown</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=JetBrains+Mono:wght@400;500;700&display=swap">
+
+<style>
+:root {
+  --ground: #F3F5F4;
+  --panel: #FFFFFF;
+  --panel-2: #E8EDEB;
+  --ink: #131A18;
+  --ink-2: #46524E;
+  --ink-3: #6E7C77;
+  --rule: #D2D9D6;
+  --rule-soft: #E2E7E5;
+  --accent: #14635E;
+  --accent-soft: #DBEAE7;
+  --ch-r: #B94E2C;
+  --ch-g: #37734A;
+  --ch-b: #2E5A87;
+  --code-bg: #ECF1EF;
+  --code-ink: #1B2523;
+  --code-comment: #6E8079;
+  --shadow: 0 1px 2px rgba(19,26,24,.06), 0 8px 24px -16px rgba(19,26,24,.28);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ground: #0B110F;
+    --panel: #131A18;
+    --panel-2: #1A2321;
+    --ink: #E3EAE7;
+    --ink-2: #A1AEAA;
+    --ink-3: #798682;
+    --rule: #25302D;
+    --rule-soft: #1C2523;
+    --accent: #6FC7BC;
+    --accent-soft: #10312D;
+    --ch-r: #E6875F;
+    --ch-g: #74C089;
+    --ch-b: #7DAFE0;
+    --code-bg: #0E1513;
+    --code-ink: #D6E0DC;
+    --code-comment: #6C7C77;
+    --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px -16px rgba(0,0,0,.8);
+  }
+}
+:root[data-theme="dark"] {
+  --ground: #0B110F;
+  --panel: #131A18;
+  --panel-2: #1A2321;
+  --ink: #E3EAE7;
+  --ink-2: #A1AEAA;
+  --ink-3: #798682;
+  --rule: #25302D;
+  --rule-soft: #1C2523;
+  --accent: #6FC7BC;
+  --accent-soft: #10312D;
+  --ch-r: #E6875F;
+  --ch-g: #74C089;
+  --ch-b: #7DAFE0;
+  --code-bg: #0E1513;
+  --code-ink: #D6E0DC;
+  --code-comment: #6C7C77;
+  --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px -16px rgba(0,0,0,.8);
+}
+
+* { box-sizing: border-box; }
+
+body {
+  background: var(--ground);
+  color: var(--ink);
+  font-family: "Newsreader", Georgia, "Times New Roman", serif;
+  font-size: 18px;
+  line-height: 1.62;
+  -webkit-font-smoothing: antialiased;
+}
+
+.doc {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  gap: 1.35rem;
+  padding: 0 1.25rem 6rem;
+}
+.doc > *,
+.doc > section > * { width: min(100%, 40rem); }
+.doc > .wide,
+.doc > section > .wide { width: min(100%, 58rem); }
+
+/* ---------- masthead ---------- */
+
+.masthead {
+  width: min(100%, 40rem) !important;
+  border-bottom: 1px solid var(--rule);
+  padding: 3.5rem 0 1.75rem;
+  margin-bottom: 1rem;
+}
+.kicker {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: .68rem;
+  font-weight: 500;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  margin: 0 0 1.1rem;
+}
+h1 {
+  font-family: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  font-weight: 700;
+  font-size: clamp(2.4rem, 7vw, 4.1rem);
+  line-height: .96;
+  letter-spacing: -.032em;
+  margin: 0 0 1.1rem;
+  text-wrap: balance;
+}
+h1 .thin { font-weight: 500; color: var(--ink-2); }
+.standfirst {
+  font-size: 1.19rem;
+  line-height: 1.55;
+  color: var(--ink-2);
+  max-width: 34rem;
+  margin: 0;
+}
+.standfirst em { color: var(--ink); font-style: italic; }
+
+/* ---------- provenance ---------- */
+
+.provenance {
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--accent);
+  padding: 1.15rem 1.35rem;
+  font-size: .92rem;
+  line-height: 1.55;
+  color: var(--ink-2);
+  box-shadow: var(--shadow);
+}
+.provenance p { margin: 0 0 .7rem; }
+.provenance p:last-child { margin-bottom: 0; }
+.provenance strong { color: var(--ink); font-weight: 500; }
+
+/* ---------- sections ---------- */
+
+section { display: contents; }
+
+.sechead {
+  margin: 3.2rem 0 0;
+  display: flex;
+  align-items: baseline;
+  gap: .75rem;
+}
+.sechead .num {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: .72rem;
+  font-weight: 700;
+  color: var(--accent);
+  letter-spacing: .04em;
+  flex: none;
+  padding-top: .2rem;
+}
+h2 {
+  font-family: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  font-weight: 600;
+  font-size: 1.62rem;
+  line-height: 1.16;
+  letter-spacing: -.018em;
+  margin: 0;
+  text-wrap: balance;
+}
+h3 {
+  font-family: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  font-weight: 600;
+  font-size: 1.02rem;
+  letter-spacing: -.005em;
+  margin: 1.6rem 0 -.5rem;
+  color: var(--ink);
+}
+p { margin: 0; }
+p + p { margin-top: -.2rem; }
+
+a { color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: 2px; }
+a:focus-visible, summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+code, .mono {
+  font-family: "JetBrains Mono", ui-monospace, "SFMono-Regular", monospace;
+  font-size: .82em;
+}
+p code, li code, td code, th code {
+  background: var(--code-bg);
+  padding: .08em .34em;
+  border-radius: 3px;
+  color: var(--ink);
+}
+
+ul.plain { margin: 0; padding-left: 1.15rem; }
+ul.plain li { margin-bottom: .4rem; }
+ul.plain li::marker { color: var(--ink-3); }
+
+.lede { font-size: 1.06rem; color: var(--ink-2); }
+
+.pull {
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+  padding: 1.1rem 0;
+  font-size: 1.13rem;
+  line-height: 1.5;
+  font-style: italic;
+  color: var(--ink);
+}
+.pull .who {
+  display: block;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-style: normal;
+  font-size: .68rem;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  margin-top: .7rem;
+}
+
+/* ---------- figures ---------- */
+
+figure {
+  margin: 1.4rem 0 .6rem;
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  padding: 1.5rem 1.25rem 1rem;
+  box-shadow: var(--shadow);
+}
+figure svg { display: block; width: 100%; height: auto; color: var(--ink); }
+figure svg .s-accent { stroke: var(--accent); }
+figure svg .f-accent { fill: var(--accent); }
+figure svg .box-accent { fill: var(--accent); fill-opacity: .09; stroke: var(--accent); }
+figure svg .s-r { stroke: var(--ch-r); }
+figure svg .f-r { fill: var(--ch-r); }
+figure svg .f-g { fill: var(--ch-g); }
+figure svg .f-b { fill: var(--ch-b); }
+figcaption {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: .72rem;
+  line-height: 1.55;
+  color: var(--ink-3);
+  border-top: 1px solid var(--rule-soft);
+  padding-top: .8rem;
+  margin-top: 1.1rem;
+}
+figcaption b { color: var(--ink-2); font-weight: 700; }
+
+/* ---------- channel table ---------- */
+
+.tablewrap { overflow-x: auto; margin: 1.2rem 0 .4rem; }
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: .78rem;
+  line-height: 1.5;
+  min-width: 40rem;
+}
+th {
+  text-align: left;
+  font-weight: 700;
+  font-size: .66rem;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  border-bottom: 1px solid var(--rule);
+  padding: 0 1rem .6rem 0;
+  vertical-align: bottom;
+}
+td {
+  padding: .85rem 1rem .85rem 0;
+  border-bottom: 1px solid var(--rule-soft);
+  vertical-align: top;
+  color: var(--ink-2);
+}
+td:first-child { color: var(--ink); font-weight: 500; white-space: nowrap; }
+.chip {
+  display: inline-block;
+  width: .62rem; height: .62rem;
+  border-radius: 2px;
+  margin-right: .5rem;
+  vertical-align: baseline;
+}
+.chip-r { background: var(--ch-r); }
+.chip-g { background: var(--ch-g); }
+.chip-b { background: var(--ch-b); }
+.c-r { color: var(--ch-r); }
+.c-g { color: var(--ch-g); }
+.c-b { color: var(--ch-b); }
+
+/* ---------- spec strip ---------- */
+
+.spec {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 1px;
+  background: var(--rule);
+  border: 1px solid var(--rule);
+  margin: 1.3rem 0 .4rem;
+}
+.spec > div { background: var(--panel); padding: 1rem 1.05rem; }
+.spec dt {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: .63rem;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  margin-bottom: .4rem;
+}
+.spec dd {
+  margin: 0;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: .88rem;
+  font-weight: 500;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+}
+.spec dd span { display: block; font-size: .68rem; font-weight: 400; color: var(--ink-3); margin-top: .3rem; }
+
+/* ---------- code ---------- */
+
+.code {
+  margin: 1.25rem 0 .4rem;
+  border: 1px solid var(--rule);
+  background: var(--code-bg);
+}
+.code .label {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: .66rem;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  padding: .65rem 1rem;
+  border-bottom: 1px solid var(--rule);
+  background: var(--panel);
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.code .label b { color: var(--ink-2); font-weight: 700; }
+pre {
+  margin: 0;
+  padding: 1rem 1.15rem;
+  overflow-x: auto;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: .755rem;
+  line-height: 1.7;
+  color: var(--code-ink);
+  tab-size: 2;
+}
+pre .c { color: var(--code-comment); font-style: italic; }
+pre .k { color: var(--accent); }
+pre .r { color: var(--ch-r); }
+pre .g { color: var(--ch-g); }
+pre .b { color: var(--ch-b); }
+
+/* ---------- limits list ---------- */
+
+.limit {
+  border-left: 2px solid var(--rule);
+  padding-left: 1.1rem;
+  margin: 1.15rem 0 0;
+}
+.limit h4 {
+  font-family: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  font-size: .95rem;
+  font-weight: 600;
+  margin: 0 0 .25rem;
+}
+.limit p { font-size: .95rem; color: var(--ink-2); }
+
+/* ---------- sources ---------- */
+
+.sources {
+  margin-top: 3.5rem;
+  border-top: 1px solid var(--rule);
+  padding-top: 1.4rem;
+  font-size: .88rem;
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+.sources h2 { font-size: 1.05rem; margin-bottom: .9rem; }
+.sources ol { margin: 0; padding-left: 1.3rem; }
+.sources li { margin-bottom: .55rem; }
+.sources li::marker { color: var(--ink-3); font-family: "JetBrains Mono", monospace; font-size: .78rem; }
+
+@media (max-width: 640px) {
+  body { font-size: 17px; }
+  .doc { gap: 1.15rem; }
+  .masthead { padding-top: 2.5rem; }
+}
+</style>
+
+<div class="doc">
+
+<header class="masthead">
+  <p class="kicker">Rendering teardown · Counter-Strike 2 · <span class="mono">csgo_water_fancy.vfx</span></p>
+  <h1>CS2 Water<br><span class="thin">Teardown</span></h1>
+  <p class="standfirst">Everyone assumes the interactive water in CS2 runs a fluid sim. It doesn't. It's a quarter-resolution screen-space scratch buffer, filled by ordinary particle cards, read back by one <em>very</em> long fragment shader.</p>
+</header>
+
+<div class="provenance">
+  <p><strong>Where this comes from.</strong> Two primary sources. A frame capture breakdown posted by Hillsguy in June 2025, answered in the same thread by <strong>Matthew Wilde</strong>, who works on this at Valve, confirming the technique and adding the reasoning behind it. And the reverse-engineered shader in Source 2 Viewer 15.0 — <span class="mono">water_csgo.frag.slang</span>, ~900 lines, reconstructed from the CS2 decompile by H7per.</p>
+  <p><strong>Fidelity caveat.</strong> The shader below is a reimplementation, not Valve's source. It renders correctly against real CS2 maps, but it carries its author's uncertainty in the comments — literally <span class="mono">//TODO MISMATCH: this matches decompile, what the fuck is it?</span> in one place. Treat exact constants as high-confidence and exact intent as good-but-inferred. Matthew's replies are the authority where the two touch.</p>
+</div>
+
+<!-- ================= 1 ================= -->
+<section>
+<div class="sechead"><span class="num">01</span><h2>The claim</h2></div>
+
+<p class="lede">Hillsguy went looking for a fluid solver and found decals.</p>
+
+<p>The water in CS2 responds to everything: players wading, bullet impacts, grenades, dropped weapons. Ripples spread, foam gathers at the disturbance, silt gets kicked off the bottom and drags a visible trail behind a moving player. It reads as simulated. It isn't.</p>
+
+<div class="pull">
+  There's no fancy sim — it just uses a water interaction buffer as a target for the particle system rendering, so we could use the power of particle system we already have.
+  <span class="who">Matthew Wilde, Valve</span>
+</div>
+
+<p>That single sentence is the whole design. Valve already had a mature particle system with emitters, lifetimes, sprite sheets, control points, and an editor artists know. Water interaction is a thing that happens at points in space over time, which is exactly what a particle system describes. So instead of building a second system to simulate ripples, they pointed the existing one at a different render target and taught the water shader to read it.</p>
+
+<p>Interactions get spawned where particle effects would be spawned anyway. When a character crosses the water plane, one particle system fires containing both the visible splash (normal particles, drawn into the scene) and the interaction (cards oriented to the water plane, drawn only into the buffer). Same effect file, same authoring, two destinations.</p>
+</section>
+
+<!-- ================= 2 ================= -->
+<section>
+<div class="sechead"><span class="num">02</span><h2>The buffer</h2></div>
+
+<p>One screen-space render target, cleared every frame, holding a signed record of everything currently disturbing the water. Its resolution is the first interesting decision.</p>
+
+<dl class="spec wide">
+  <div><dt>Resolution</dt><dd>¼ × ½ <span>of screen, horizontally and vertically. Lower on low settings — 1⁄6 × 1⁄3.</span></dd></div>
+  <div><dt>Format</dt><dd>RGBA16 <span>16 bits per channel, plus a depth attachment. D24S8 in the game.</span></dd></div>
+  <div><dt>Clear value</dt><dd>0.5, 0.5, 0.5 <span>Mid-grey is "nothing here". Channels are read signed around it.</span></dd></div>
+  <div><dt>Address mode</dt><dd>Border <span>Border colour is the neutral, so off-screen samples read as calm water.</span></dd></div>
+</dl>
+
+<p>The asymmetric downsample is deliberate, and Matthew explained why: <em>"The reason it's not shrunk the same in both dimensions is we noticed the limitation of where it starts to look too blocky happens sooner in the vertical due to the foreshortening you usually get when looking out horizontally across the plane."</em></p>
+
+<p>You are almost always looking across a water plane rather than down at it, so a screen-space texel covers far more world distance vertically than horizontally. Shrinking the vertical axis half as aggressively spends the memory where the compression actually shows.</p>
+
+<p>Three details about how the buffer is filled matter more than they look:</p>
+
+<ul class="plain">
+  <li><strong>Fog is disabled while rendering into it.</strong> The buffer holds data, not an image. If fog ran, it would write its colour into the ripple and foam channels and every distant splash would read as a permanent disturbance.</li>
+  <li><strong>It gets its own downsampled depth buffer.</strong> The resolved scene depth is reduced by the same 4×2 factor, taking the <em>furthest</em> depth in each block, then interaction cards depth-test against it with writes off. Furthest-per-block means an occluder never bleeds a hole past its own silhouette at the lower resolution. This is what stops ripples from drawing on top of a wall standing in the water.</li>
+  <li><strong>Neutral is 0.5, which is the particle system's modulate-2× neutral.</strong> That's not a coincidence. Mod-2× output treats 0.5 as "leave the destination alone" and weights each channel away from grey, which is exactly how you accumulate signed contributions into an unsigned target with off-the-shelf blend hardware.</li>
+</ul>
+
+<figure class="wide">
+<svg viewBox="0 0 860 348" role="img" aria-label="Frame pipeline: the opaque scene is resolved to colour and depth; the depth is downsampled and used to occlude interaction particles, which draw into the water effects map; the water surface pass then samples all three.">
+  <defs>
+    <marker id="ar" viewBox="0 0 10 8" refX="9" refY="4" markerWidth="8" markerHeight="7" orient="auto">
+      <polygon points="0,0 10,4 0,8" fill="currentColor"/>
+    </marker>
+    <marker id="ara" viewBox="0 0 10 8" refX="9" refY="4" markerWidth="8" markerHeight="7" orient="auto">
+      <polygon points="0,0 10,4 0,8" class="f-accent"/>
+    </marker>
+  </defs>
+
+  <!-- lane labels -->
+  <text x="20" y="190" font-family="JetBrains Mono, monospace" font-size="10.5" fill="currentColor" opacity=".45" letter-spacing="1.3">FULL RES</text>
+  <text x="20" y="222" font-family="JetBrains Mono, monospace" font-size="10.5" fill="currentColor" opacity=".45" letter-spacing="1.3">¼ × ½ RES</text>
+  <line x1="20" y1="200" x2="840" y2="200" stroke="currentColor" stroke-width="1" opacity=".14" stroke-dasharray="3 5"/>
+
+  <!-- top row boxes -->
+  <rect x="20" y="50" width="130" height="54" fill="none" stroke="currentColor" stroke-width="1.4" opacity=".75"/>
+  <text x="85" y="75" text-anchor="middle" font-family="Archivo, sans-serif" font-size="13" font-weight="600" fill="currentColor">Opaque scene</text>
+  <text x="85" y="92" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10" fill="currentColor" opacity=".55">world + props</text>
+
+  <rect x="190" y="50" width="150" height="54" fill="none" stroke="currentColor" stroke-width="1.4" opacity=".75"/>
+  <text x="265" y="75" text-anchor="middle" font-family="Archivo, sans-serif" font-size="13" font-weight="600" fill="currentColor">Resolve copy</text>
+  <text x="265" y="92" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10" fill="currentColor" opacity=".55">colour + depth</text>
+
+  <rect x="640" y="50" width="200" height="54" fill="none" stroke="currentColor" stroke-width="2"/>
+  <text x="740" y="75" text-anchor="middle" font-family="Archivo, sans-serif" font-size="13" font-weight="600" fill="currentColor">Water surface pass</text>
+  <text x="740" y="92" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10" fill="currentColor" opacity=".55">one flat plane, one shader</text>
+
+  <!-- bottom row boxes -->
+  <rect x="190" y="250" width="150" height="54" fill="none" stroke="currentColor" stroke-width="1.4" opacity=".75"/>
+  <text x="265" y="275" text-anchor="middle" font-family="Archivo, sans-serif" font-size="13" font-weight="600" fill="currentColor">Depth ↓ 4×2</text>
+  <text x="265" y="292" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10" fill="currentColor" opacity=".55">furthest per block</text>
+
+  <rect x="390" y="250" width="150" height="54" fill="none" stroke="currentColor" stroke-width="1.4" opacity=".75"/>
+  <text x="465" y="275" text-anchor="middle" font-family="Archivo, sans-serif" font-size="13" font-weight="600" fill="currentColor">Particle cards</text>
+  <text x="465" y="292" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10" fill="currentColor" opacity=".55">splashes, silt, foam</text>
+
+  <rect x="590" y="250" width="180" height="54" class="box-accent" stroke-width="2"/>
+  <text x="680" y="275" text-anchor="middle" font-family="Archivo, sans-serif" font-size="13" font-weight="700" class="f-accent">Water effects map</text>
+  <text x="680" y="292" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10" class="f-accent" opacity=".8">RGBA16 · neutral 0.5</text>
+
+  <!-- arrows -->
+  <line x1="150" y1="77" x2="182" y2="77" stroke="currentColor" stroke-width="1.4" marker-end="url(#ar)"/>
+  <line x1="340" y1="77" x2="632" y2="77" stroke="currentColor" stroke-width="1.4" marker-end="url(#ar)"/>
+  <text x="486" y="66" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10.5" fill="currentColor" opacity=".65">g_tSceneColor · g_tSceneDepth</text>
+  <text x="486" y="98" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10.5" fill="currentColor" opacity=".45">refraction · SSR · water depth</text>
+
+  <line x1="235" y1="104" x2="235" y2="242" stroke="currentColor" stroke-width="1.4" marker-end="url(#ar)"/>
+  <text x="226" y="180" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="10.5" fill="currentColor" opacity=".65">depth</text>
+
+  <line x1="340" y1="277" x2="382" y2="277" stroke="currentColor" stroke-width="1.4" marker-end="url(#ar)"/>
+  <text x="365" y="242" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10.5" fill="currentColor" opacity=".65">occludes</text>
+
+  <line x1="540" y1="277" x2="582" y2="277" stroke="currentColor" stroke-width="1.4" marker-end="url(#ar)"/>
+  <text x="565" y="242" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10.5" fill="currentColor" opacity=".65">mod-2×</text>
+
+  <line x1="700" y1="242" x2="700" y2="112" class="s-accent" stroke-width="2" marker-end="url(#ara)"/>
+  <text x="712" y="180" font-family="JetBrains Mono, monospace" font-size="10.5" class="f-accent">5 taps / pixel</text>
+</svg>
+<figcaption><b>Fig. 1</b> — The buffer is built between the opaque scene and the translucent water plane, so it can occlude against real geometry and the water shader can sample it in the same frame. Nothing here is a simulation step; there is no state carried between frames.</figcaption>
+</figure>
+</section>
+
+<!-- ================= 3 ================= -->
+<section>
+<div class="sechead"><span class="num">03</span><h2>How a particle opts in</h2></div>
+
+<p>One boolean on the renderer, in the particle definition:</p>
+
+<div class="code wide">
+  <div class="label"><span>particle renderer flag</span><b>ParticleFunctionRenderer.cs</b></div>
+<pre><span class="c">// Whether this renderer draws only into the water effects map, never into the scene.</span>
+OnlyRenderInEffectsWaterPass = parse.Boolean(<span class="k">"m_bOnlyRenderInEffectsWaterPass"</span>, false);
+
+<span class="c">// Whether what this renderer draws is an image; the water effects map takes data instead.</span>
+protected bool OutputIsColor =&gt; !OnlyRenderInEffectsWaterPass;</pre>
+</div>
+
+<p>That second line is the part worth stealing. The flag doesn't only route the draw — it flips the meaning of everything downstream. sRGB reads are turned off on the textures, gamma correction of vertex colours is turned off, the lighting and overbright stages are skipped. The card stops being a picture and becomes a signed number written into three channels.</p>
+
+<p>Everything else about the effect stays normal: sprite sheets animate, alpha ramps over lifetime, emitters follow control points bound to a player's feet. A ripple that expands and fades is a card whose sheet frame advances and whose alpha falls off. There is no solver deciding that.</p>
+</section>
+
+<!-- ================= 4 ================= -->
+<section>
+<div class="sechead"><span class="num">04</span><h2>Channel packing</h2></div>
+
+<p>Three channels, three timescales. Hillsguy read them off the capture; Matthew confirmed and named the intent behind each.</p>
+
+<div class="tablewrap wide">
+<table>
+  <thead>
+    <tr><th>Channel</th><th>Carries</th><th>Read as</th><th>Consumed by</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><span class="chip chip-r"></span><span class="c-r">R</span> · ripples</td>
+      <td>Signed wave height from impacts and wading. Fastest to decay.</td>
+      <td><code>sample.x − 0.5</code>, signed both ways</td>
+      <td>Surface normal, UV parallax, and the caustics pass</td>
+    </tr>
+    <tr>
+      <td><span class="chip chip-g"></span><span class="c-g">G</span> · foam</td>
+      <td>Where whitewater should appear. Medium persistence.</td>
+      <td><code>saturate((sample.y − 0.5) × 2)</code></td>
+      <td>Foam mask, foam normals, extra wave disturbance</td>
+    </tr>
+    <tr>
+      <td><span class="chip chip-b"></span><span class="c-b">B</span> · silt</td>
+      <td>Suspended sediment and displaced surface scum. Longest-lived.</td>
+      <td><code>saturate((sample.z − 0.5) × 2)</code></td>
+      <td>Carves paths in the debris layer, thickens water fog</td>
+    </tr>
+  </tbody>
+</table>
+</div>
+
+<p>Only R is genuinely signed — a ripple has a trough as well as a crest, and the shader relies on the negative half. G and B clamp to the positive side, which is why they can only add foam and silt, never remove them.</p>
+
+<p>The blue channel is the one that grew in scope. Matthew: <em>"The blue channel was originally just to add silt being kicked up but ended up used for more general long-lasting interactions. It's used to carve out a path in the surface debris and the normal derived from this channel allows us to push the UVs apart a bit so it feels like you're moving it around."</em></p>
+
+<p>That's the trail you see behind a player wading through a scummy canal, and it's the effect that sells the whole thing as physical. Nothing is being displaced. A gradient taken from the blue channel is shoving the debris texture's UVs outward.</p>
+</section>
+
+<!-- ================= 5 ================= -->
+<section>
+<div class="sechead"><span class="num">05</span><h2>Reading it back, with parallax</h2></div>
+
+<p>Here is the problem with a screen-space interaction buffer. It was rasterised against the flat water plane. But the shaded surface has waves on it, and it's being viewed at a grazing angle. Sample the buffer at the pixel's own screen coordinate and every ripple sits pasted flat on the plane, sliding against the waves as the camera moves.</p>
+
+<p>The shader fixes this with a two-step reprojection chain. Take the world position, push it along a view-dependent offset vector by the accumulated wave height, project that back to screen space, and sample there. Then use the ripple height you just read to push further along the same vector, project again, and take the real sample. Two more taps at small UV offsets give the gradient, which becomes the ripple normal.</p>
+
+<figure class="wide">
+<svg viewBox="0 0 880 330" role="img" aria-label="The sampling chain: the world position is offset by wave height and projected to get a first UV, whose red channel gives a ripple height used to offset again for the real sample, followed by two neighbour taps that produce the gradient.">
+  <defs>
+    <marker id="ar2" viewBox="0 0 10 8" refX="9" refY="4" markerWidth="8" markerHeight="7" orient="auto">
+      <polygon points="0,0 10,4 0,8" fill="currentColor"/>
+    </marker>
+  </defs>
+
+  <!-- row 1 -->
+  <text x="10" y="24" font-family="JetBrains Mono, monospace" font-size="10" fill="currentColor" opacity=".45" letter-spacing="1.2">PASS 1 — WHERE IS THE SURFACE?</text>
+  <rect x="10" y="38" width="146" height="46" fill="none" stroke="currentColor" stroke-width="1.3" opacity=".7"/>
+  <text x="83" y="60" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11.5" fill="currentColor">PositionWS</text>
+  <text x="83" y="75" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9.5" fill="currentColor" opacity=".5">flat plane</text>
+
+  <line x1="156" y1="61" x2="204" y2="61" stroke="currentColor" stroke-width="1.3" marker-end="url(#ar2)"/>
+  <text x="180" y="52" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9.5" fill="currentColor" opacity=".6">+h·v̂</text>
+
+  <rect x="212" y="38" width="150" height="46" fill="none" stroke="currentColor" stroke-width="1.3" opacity=".7"/>
+  <text x="287" y="60" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11.5" fill="currentColor">effectsPos0</text>
+  <text x="287" y="75" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9.5" fill="currentColor" opacity=".5">on the wave</text>
+
+  <line x1="362" y1="61" x2="410" y2="61" stroke="currentColor" stroke-width="1.3" marker-end="url(#ar2)"/>
+  <text x="386" y="52" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9.5" fill="currentColor" opacity=".6">proj</text>
+
+  <rect x="418" y="38" width="120" height="46" fill="none" stroke="currentColor" stroke-width="1.3" opacity=".7"/>
+  <text x="478" y="66" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11.5" fill="currentColor">UV₀</text>
+
+  <line x1="538" y1="61" x2="586" y2="61" stroke="currentColor" stroke-width="1.3" marker-end="url(#ar2)"/>
+  <text x="562" y="52" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9.5" fill="currentColor" opacity=".6">tap</text>
+
+  <rect x="594" y="38" width="180" height="46" fill="none" class="s-r" stroke-width="1.6"/>
+  <text x="684" y="60" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11.5" class="f-r">R → ripple r₀</text>
+  <text x="684" y="75" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9.5" class="f-r" opacity=".7">rough height guess</text>
+
+  <!-- carry down -->
+  <path d="M 774 61 L 820 61 L 820 130 L 60 130 L 60 158" fill="none" stroke="currentColor" stroke-width="1.3" opacity=".55" marker-end="url(#ar2)" stroke-dasharray="4 4"/>
+  <text x="440" y="123" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9.5" fill="currentColor" opacity=".55">offset again along v̂, this time by 20·r₀</text>
+
+  <!-- row 2 -->
+  <text x="10" y="184" font-family="JetBrains Mono, monospace" font-size="10" fill="currentColor" opacity=".45" letter-spacing="1.2">PASS 2 — THE REAL SAMPLE</text>
+  <rect x="10" y="196" width="150" height="46" fill="none" stroke="currentColor" stroke-width="1.3" opacity=".7"/>
+  <text x="85" y="218" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11.5" fill="currentColor">effectsPos1</text>
+  <text x="85" y="233" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9.5" fill="currentColor" opacity=".5">parallaxed</text>
+
+  <line x1="160" y1="219" x2="208" y2="219" stroke="currentColor" stroke-width="1.3" marker-end="url(#ar2)"/>
+  <text x="184" y="210" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9.5" fill="currentColor" opacity=".6">proj</text>
+
+  <rect x="216" y="196" width="110" height="46" fill="none" stroke="currentColor" stroke-width="1.3" opacity=".7"/>
+  <text x="271" y="224" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11.5" fill="currentColor">UV₁</text>
+
+  <line x1="326" y1="219" x2="374" y2="219" stroke="currentColor" stroke-width="1.3" marker-end="url(#ar2)"/>
+  <text x="350" y="210" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9.5" fill="currentColor" opacity=".6">tap</text>
+
+  <rect x="382" y="196" width="176" height="46" fill="none" stroke="currentColor" stroke-width="1.6"/>
+  <text x="470" y="218" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11.5" fill="currentColor"><tspan class="f-r">R</tspan> · <tspan class="f-g">G</tspan> · <tspan class="f-b">B</tspan></text>
+  <text x="470" y="233" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9.5" fill="currentColor" opacity=".5">ripple · foam · silt</text>
+
+  <line x1="558" y1="219" x2="606" y2="219" stroke="currentColor" stroke-width="1.3" marker-end="url(#ar2)"/>
+  <text x="582" y="210" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9.5" fill="currentColor" opacity=".6">±ε</text>
+
+  <rect x="614" y="196" width="176" height="46" fill="none" stroke="currentColor" stroke-width="1.3" opacity=".7"/>
+  <text x="702" y="218" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11.5" fill="currentColor">2 neighbour taps</text>
+  <text x="702" y="233" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9.5" fill="currentColor" opacity=".5">cross(dx, dy) → normals</text>
+
+  <text x="10" y="298" font-family="JetBrains Mono, monospace" font-size="10" fill="currentColor" opacity=".45">TOTAL — 5 buffer taps per water pixel, plus 1 more if caustics are on</text>
+</svg>
+<figcaption><b>Fig. 2</b> — Why two projections and not one: the first tells the shader roughly how high the surface is at this pixel, the second samples where that surface actually is. Without the refinement, ripples slide across the waves instead of riding them.</figcaption>
+</figure>
+
+<p>The neighbour taps deserve a note. Instead of using <code>dFdx</code>/<code>dFdy</code>, which would give derivatives across the screen quad at whatever world scale the pixel happens to cover, the shader explicitly projects two world-space unit offsets, measures how far apart their UVs land, and normalises the step by that. The gradient it recovers is in world units and stays consistent regardless of viewing angle or distance.</p>
+</section>
+
+<!-- ================= 6 ================= -->
+<section>
+<div class="sechead"><span class="num">06</span><h2>Waves: three octaves, six taps</h2></div>
+
+<p>None of the ambient wave motion comes from the interaction buffer. It comes from a loop over one texture, <code>g_tWavesNormalHeight</code>, which packs a normal in RG and a height in B, all centred on 0.5.</p>
+
+<p>Three iterations by default (<code>g_nWaveIterations</code>). Each one:</p>
+
+<ul class="plain">
+  <li>Weights its amplitude between low, medium and high frequency parameters, blended by how far through the loop it is. The high-frequency weight is scaled by the surface's roughness — so choppy water gets sharper detail, not just bigger waves.</li>
+  <li>Samples the texture twice. The first tap's normal displaces the UV for the second tap, which is a cheap approximation of Gerstner-style choppiness — crests pinch, troughs widen.</li>
+  <li>Shrinks the texture scale by <code>g_flWavesPhaseOffset</code> (default 0.4) and rotates the flow direction by <code>3.5 / (i + 1)</code> radians, so the octaves don't stack into a visible grid.</li>
+</ul>
+
+<p>Six texture reads for the whole ambient surface. The accumulated height feeds the parallax chain in the previous section; the accumulated normal becomes the base of the final surface normal.</p>
+
+<p>The disturbance from the buffer feeds back into this loop rather than being layered on top: the low and medium frequency weights get a term proportional to <code>R + G</code>. Water that's being churned grows bigger ambient waves too.</p>
+
+<div class="code wide">
+  <div class="label"><span>wave octave loop, trimmed</span><b>water_csgo.frag.slang</b></div>
+<pre>for (uint i = 0; i &lt; g_nWaveIterations; ++i)
+{
+    float iterProgress = float(i) / (float(g_nWaveIterations) - 1.0);
+
+    <span class="c">// disturbance from the effects buffer swells the ambient waves</span>
+    float lowFreqWeight = fma(totalDisturbanceStrength, 0.05, g_flLowFreqWeight);
+    float medFreqWeight = fma(totalDisturbanceStrength, 0.25, g_flMedFreqWeight);
+    float freqWeight = mix(mix(lowFreqWeight, medFreqWeight, saturate(iterProgress * 2.0)),
+                           g_flHighFreqWeight * currentWaterRoughness + disturbanceWeightedFoamAmount,
+                           saturate(iterProgress * 2.0 - 1.0));
+
+    <span class="c">// tap 1: RG = normal, B = height, all signed around 0.5</span>
+    vec2 waveAnimOffset = vec2(sin(currentWaveAngle), cos(currentWaveAngle)) * (g_flTime * g_flWavesSpeed) * 0.5;
+    vec2 anisoUV = waveAnimOffset * inversesqrt(currentWaveTexScale);
+    vec3 s1 = texture(g_tWavesNormalHeight, anisoUV + (baseWaveUV + ...) / currentWaveTexScale, -clampedLodFactor).xyz - 0.5;
+
+    <span class="c">// tap 2: displaced by tap 1's normal — cheap choppiness</span>
+    vec2 gerstnerDisplacement = (-viewParallaxFactor) * waveHeight1 * g_flWavesHeightOffset * currentWaterRoughness;
+    vec3 s2 = texture(g_tWavesNormalHeight, anisoUV + (baseWaveUV + (offset + gerstnerDisplacement) * 3.0 + ...) / currentWaveTexScale, -clampedLodFactor).xyz - 0.5;
+
+    accumulatedWaveNormal.xy += waveNormalXYComponent2;
+    accumulatedWaveHeight    += waveHeightComponent2;
+
+    currentWaveTexScale *= g_flWavesPhaseOffset;   <span class="c">// 0.4 — next octave</span>
+    currentWaveAngle    += 3.5 / float(i + 1u);    <span class="c">// rotate to break the tiling</span>
+}</pre>
+</div>
+</section>
+
+<!-- ================= 7 ================= -->
+<section>
+<div class="sechead"><span class="num">07</span><h2>Foam, debris, and the oil sheen</h2></div>
+
+<p>Two more texture layers sit on the surface, and both are driven by vertex colour as well as by the buffer. The mapper paints <code>vTEXCOORD4</code> across the water mesh: <span class="c-r">x</span> is roughness, <span class="c-g">y</span> is foam amount, <span class="c-b">z</span> is debris amount. That's the authoring interface. Where the canal is stagnant you paint scum; where it runs under a grate you paint chop.</p>
+
+<h3>Foam</h3>
+<p>The G channel says <em>where</em>, a tiling foam texture says <em>what it looks like</em>. Two samples at different scales and animation phases, combined with <code>max</code>, plus a small blue-noise term to break up the repeat. The buffer's resolution is far too coarse to draw foam edges directly, so the texture supplies all the high-frequency shape and the buffer only masks it. Matthew's own assessment of this part: <em>"although I wish this looked better to be honest."</em></p>
+
+<h3>Debris</h3>
+<p>A colour+height texture (<code>g_tDebris</code>, height in alpha) with its own normal map, hard-edged by <code>g_flDebrisEdgeSharpness</code> so it reads as a film with a boundary rather than a wash. The silt channel's gradient pushes its UVs apart, which is the trail effect. Foam eats into it — the debris mask is reduced where foam is strong, so a splash clears a hole in the scum and then it creeps back as the foam decays.</p>
+
+<h3>Iridescence</h3>
+<p>The debris layer carries an oil-slick term. Hue is driven by fresnel and local debris height plus a slow time drift, and it modulates the reflection colour rather than the albedo — so the sheen only appears where the surface is actually reflecting something, which is how a real oil film behaves.</p>
+
+<p>All of this converges into one normal. The final surface normal is a sum: ambient wave normals, scaled by roughness and boosted at grazing angles; debris normals; foam normals; the effects-buffer disturbance normal; and a blue-noise jitter on top. Matthew described the same assembly: <em>"The red channel's ripples become normals and are combined with ambient normals along with those from the surface debris and a little from the foam shape too."</em></p>
+</section>
+
+<!-- ================= 8 ================= -->
+<section>
+<div class="sechead"><span class="num">08</span><h2>Refraction and water fog</h2></div>
+
+<p>Refraction is a screen-space offset on the resolved scene colour, and the interesting engineering is in the guards around it.</p>
+
+<p>The offset direction comes from projecting the perturbed surface normal onto the camera's right and forward axes. Its magnitude is clamped to <code>min(g_flRefractionLimit, waterColumnDepth)</code> — so the distortion scales with how much water is actually between the surface and the bottom. That's the fix for the classic artefact where a shallow puddle's edge refracts a pixel from above the waterline and you get a smeared halo around anything standing in it.</p>
+
+<p>It goes further: after computing the offset, the shader re-reads depth at the offset position, and if the offset would have landed somewhere with almost no water column, it attenuates the offset toward zero and samples again. Two depth reads to avoid one class of edge artefact.</p>
+
+<p><code>F_BLUR_REFRACTION</code> replaces the single colour tap with five, spread along the offset direction at increasing distances, and weights the RGB of each differently. The result is simultaneously a directional blur and chromatic separation, at the cost of four extra samples.</p>
+
+<div class="code wide">
+  <div class="label"><span>underwater colour, Beer–Lambert per channel</span><b>water_csgo.frag.slang</b></div>
+<pre>float effectiveWaterDepthForFog = min(g_flWaterMaxDepth, postCausticsWaterColumnDepth);
+
+<span class="c">// per-channel exponential decay — this is what makes deep water go green/blue</span>
+vec3 waterDecayColorFactor = exp((g_vWaterDecayColor.rgb - 1.0) * g_flWaterDecayStrength * effectiveWaterDepthForFog);
+
+<span class="c">// how much of the fog colour has accumulated, with a blue-noise dither to kill banding</span>
+float totalFogStrength = max(foamSiltStrength, causticsEffectsZ);
+float waterFogAlpha = fma(fma(-saturate(blueNoise.x), 0.25, foamDebrisForFogMix), 0.1,
+                          1.0 - exp(-effectiveWaterDepthForFog * totalFogStrength));</pre>
+</div>
+
+<p>Two separate things are happening. <code>waterDecayColorFactor</code> tints what you see through the water by absorbing wavelengths at different rates with depth. <code>waterFogAlpha</code> blends toward the fog colour as in-scattering accumulates. And <code>totalFogStrength</code> takes the max with the silt term from the buffer's blue channel, so kicking up sediment genuinely reduces how far you can see into the water.</p>
+</section>
+
+<!-- ================= 9 ================= -->
+<section>
+<div class="sechead"><span class="num">09</span><h2>Caustics</h2></div>
+
+<p>Two kinds, from two sources, composited together.</p>
+
+<p>The <strong>procedural</strong> caustics march from the refracted scene hit position toward the sun by the water column depth, landing on a point roughly where light entering the surface would have come from. The same wave texture gets sampled there over three octaves, raised to a sharpness-controlled power, and the accumulated result modulates the refracted colour. Because the target position is derived from real reconstructed geometry, these stay stuck to the ground correctly.</p>
+
+<p>The <strong>interaction</strong> caustics reuse the effects buffer. Matthew: <em>"The caustics from the interactions come from sampling the buffer again, this time reprojected to fit the underwater geometry from the direction of the sunlight. It has its limits and the fade happens when you approach the edge of the buffer."</em></p>
+
+<p>That fade is a literal line in the shader — the sample is multiplied by a screen-edge falloff computed from its own UV:</p>
+
+<div class="code wide">
+  <div class="label"><span>the buffer-edge fade Matthew described</span><b>water_csgo.frag.slang</b></div>
+<pre><span class="c">// caustic ray target: from the refracted scene hit, toward the sun, by the water depth</span>
+vec3 causticRayTarget = refractedSceneHitPosWs + causticsLightDir * causticsLightDir.z * causticsDepth;
+
+<span class="c">// reproject that world position back into the effects buffer</span>
+vec4 causticsClipPos = vec4(causticRayTarget + waveDistortion - g_vCameraPositionWs, 1.0) * transpose(g_matWorldToProjection);
+vec4 causticsEffectsSampleRaw = texture(g_tWaterEffectsMap, WaterEffectsUV(causticsClipPos)) - 0.5;
+
+<span class="c">// fade to nothing as the reprojected UV approaches any screen edge</span>
+vec4 fadedCausticsEffects = finalCausticsEffectsSample
+    * clamp(causticsUV.y * (1.0 - causticsUV.y) * causticsUV.x * (1.0 - causticsUV.x) * 40.0, 0.0, 1.0);</pre>
+</div>
+
+<p>There's a <code>g_bUseTriplanarCaustics</code> switch. With it off, caustic brightness is multiplied by <code>dot(reconstructedNormal, sunDir)</code>, so light lands correctly on sloped ground. With it on, the light direction is swapped for a blended axis-aligned direction chosen by the dominant component of the surface normal — cheaper, and it avoids caustics vanishing on near-vertical underwater surfaces.</p>
+
+<p>Hillsguy noticed a discrepancy here that the shader explains: <em>"the others appear at some arbitrary depth, and disappear if you look away."</em> Those are the interaction caustics. Their input only exists in screen space, so anything outside the current frame's buffer has no data to reproject, and the edge fade above is what you're seeing.</p>
+</section>
+
+<!-- ================= 10 ================= -->
+<section>
+<div class="sechead"><span class="num">10</span><h2>Reflections</h2></div>
+
+<p>Three quality tiers, chosen by a static combo <code>F_REFLECTION_TYPE</code>: flat sky colour, a parallax-corrected cubemap, or screen-space reflections composited over the cubemap.</p>
+
+<p>The SSR march is a linear ray in view space with a geometrically growing step — <code>currStepSize = prevStepSize * 1.15</code> — capped at <code>g_nSSRMaxForwardSteps</code> (20). Small steps near the surface where reflections are precise, larger ones far out where they aren't. A hit registers when the sample falls behind the depth buffer by less than a thickness threshold scaled by the current step size, then the UV is lerped back between the last two positions using the depth-crossing fraction to recover sub-step precision.</p>
+
+<p>The fallbacks matter more than the march:</p>
+
+<ul class="plain">
+  <li>Step count is scaled by <code>saturate((cameraDir.z + 0.75) * 4.0)</code>. Look down at the water and SSR turns off entirely, because there is nothing on screen above the surface to reflect. Free performance in exactly the case where the effect contributes nothing.</li>
+  <li>The initial step size and the hit thickness both take a blue-noise jitter, so a failed march produces noise rather than a hard banded edge.</li>
+  <li>The result fades out by <code>1 − fracOfTotalSteps⁴</code> — rays that had to march a long way blend back toward the cubemap — and separately fades near the bottom of the screen, where reflected geometry is most likely to be off-frame.</li>
+  <li>The colour read at the hit is four taps at a slight offset, weighted 0.44 / 0.22 / 0.22 / 0.11. A cheap blur that hides both the low step count and the jitter.</li>
+</ul>
+
+<p>The sun glint isn't a BRDF lobe. It's two powers of a Blinn-style cosine summed, with an explicit boost above <code>g_flSpecularBloomBoostThreshold</code> multiplied by <code>g_flSpecularBloomBoostStrength</code> (default 100). They're deliberately pushing highlight values far past 1.0 so the bloom pass picks them up. The sparkle on the water is a post-process being fed on purpose.</p>
+</section>
+
+<!-- ================= 11 ================= -->
+<section>
+<div class="sechead"><span class="num">11</span><h2>What it costs</h2></div>
+
+<p>Screen-space everything means screen-space limits. The shader is honest about them and mostly hides them with dither and fades rather than solving them.</p>
+
+<div class="limit">
+  <h4>No off-screen interactions</h4>
+  <p>An interaction outside the current frame doesn't exist. Turn away from a splash and its ripples, foam and caustics are gone — not decayed, gone. The border address mode returns neutral, so this fails to calm water rather than to garbage.</p>
+</div>
+
+<div class="limit">
+  <h4>No state between frames</h4>
+  <p>The buffer is cleared and refilled every frame. A ripple's expansion and decay is the particle's own animation curve, not propagation. Waves cannot reflect off walls, interfere with each other, or carry momentum, because nothing persists to carry it.</p>
+</div>
+
+<div class="limit">
+  <h4>One buffer, all water planes</h4>
+  <p>The buffer is indexed by screen position, with no notion of which water surface a texel belongs to. Hillsguy found the consequence: <em>"one place where foam from one water surface was rendered on another water surface at different height, causing some parallax issues."</em> Two water planes at different heights overlapping on screen will read each other's disturbances.</p>
+</div>
+
+<div class="limit">
+  <h4>Reprojection is a guess</h4>
+  <p>Caustics reproject to underwater geometry reconstructed from the depth buffer. Where that reconstruction is wrong — thin geometry, sharp depth discontinuities — the caustics land at the wrong depth. The shader fades them by depth-change magnitude to make this less visible rather than to fix it.</p>
+</div>
+
+<p>Set against that: no compute pass, no persistent textures, no ping-pong buffers, no simulation timestep to tune, and the entire interaction authoring pipeline is the particle editor the effects artists already use. For a competitive shooter that must hold high framerates on low-end hardware, and where water is set dressing rather than a mechanic, this is the correct trade.</p>
+</section>
+
+<!-- ================= 12 ================= -->
+<section>
+<div class="sechead"><span class="num">12</span><h2>If you rebuild it</h2></div>
+
+<p>The technique ports cleanly to any engine that lets you render to an off-screen target during the frame and read it in a later material. In Godot 4 that's a <code>SubViewport</code> with an HDR format and a transparent-or-cleared background, a particle system rendering into it with a mod-2×-equivalent blend, and the water material sampling the viewport texture.</p>
+
+<p>The parts most worth copying, in order of value per line of code:</p>
+
+<ul class="plain">
+  <li><strong>The asymmetric downsample.</strong> Almost free, and it directly targets how the artefact actually manifests. If you only take one thing, take this.</li>
+  <li><strong>Signed data on a 0.5 neutral.</strong> It lets you use ordinary blend hardware for a signed accumulation buffer, and the clear value tells every reader "nothing here" without a separate mask.</li>
+  <li><strong>The two-step reprojection.</strong> This is what stops interactions from looking pasted on. It costs one extra tap.</li>
+  <li><strong>Disabling fog and colour conversion in the pass.</strong> Easy to forget, and the failure mode — distant fog registering as permanent water disturbance — is confusing to debug.</li>
+  <li><strong>Blue noise on every clamp and threshold.</strong> The buffer is genuinely too low-resolution for what it's asked to do. Dither is most of what makes that acceptable.</li>
+</ul>
+
+<p>The parts that are specific to Source 2 and won't transfer directly: the parallax-corrected cubemap array for reflections, the lightmap-UV dithering that makes baked lighting wobble under the surface, and the vertex-colour channels for roughness, foam and debris amount — that last one needs an equivalent per-vertex authoring channel in your own tooling, or a mask texture instead.</p>
+
+<p>One thing worth knowing before you start: the fragment shader is roughly 900 lines. The buffer is the elegant idea; the shader that consumes it is not small.</p>
+</section>
+
+<!-- ================= appendix ================= -->
+<section>
+<div class="sechead"><span class="num">A</span><h2>Appendix: the reprojection chain in full</h2></div>
+
+<p>This is the block the whole technique turns on, lightly trimmed. Note that every projection is done by hand against a transposed <code>g_matWorldToProjection</code> with the camera position subtracted first, and that the derivative steps are measured by projecting world-space unit offsets rather than using <code>dFdx</code>.</p>
+
+<div class="code wide">
+  <div class="label"><span>effects map read, world → clip → UV, twice</span><b>water_csgo.frag.slang</b></div>
+<pre>mat4 transposedWorldToProj = transpose(g_matWorldToProjection);
+
+<span class="c">// --- pass 1: push the shading point onto the wave surface, project, sample -----------</span>
+vec3 effectsPos0 = (mat.PositionWS
+    + viewDepOffsetFactor * (mix(0.0, scaledAccumulatedWaveHeight, edgeFactorQ) - g_flWaterPlaneOffset))
+    + vec3(roughedWaveNormal.xy, 0.0) * (-16.0);
+
+vec4 effectsPos0Transformed = vec4(effectsPos0 - g_vCameraPositionWs, 1.0) * transposedWorldToProj;
+vec4 effectsSample0 = texture(g_tWaterEffectsMap, WaterEffectsUV(effectsPos0Transformed)) - vec4(0.5);
+
+<span class="c">// --- pass 2: push again, by the ripple height we just read, and take the real sample -</span>
+vec3 effectsPos1 = effectsPos0
+    + viewDepOffsetFactor * fma(20.0, effectsSample0.x, 2.0 * saturate(effectsSample0.yz * 2.0).x);
+
+vec2 effectsPos1UV  = WaterEffectsUV(vec4(effectsPos1 - g_vCameraPositionWs, 1.0) * transposedWorldToProj);
+vec4 effectsSample1 = texture(g_tWaterEffectsMap, effectsPos1UV) - vec4(0.5);
+
+vec2 rippleFoamFromEffectsMap = saturate(effectsSample1.yz * 2.0);   <span class="c">// G = foam, B = silt</span>
+
+<span class="c">// --- world-space derivative steps: project two unit offsets, measure the UV distance -</span>
+vec4 offsetClipPosX = vec4(effectsPos1 - g_vCameraPositionWs + vec3( 1, 0,0), 1.0) * transposedWorldToProj;
+vec4 offsetClipPosY = vec4(effectsPos1 - g_vCameraPositionWs + vec3( 0,-1,0), 1.0) * transposedWorldToProj;
+
+vec2 duv_dx_approx = WaterEffectsUV(offsetClipPosX) - effectsPos1UV;
+vec2 duv_dy_approx = WaterEffectsUV(offsetClipPosY) - effectsPos1UV;
+vec2 stepScale = vec2(0.0004) / vec2(length(duv_dx_approx), length(duv_dy_approx));
+
+vec4 xOffsetEffectsSample = texture(g_tWaterEffectsMap, effectsPos1UV + normalize(duv_dx_approx) * 0.005) - 0.5;
+vec4 yOffsetEffectsSample = texture(g_tWaterEffectsMap, effectsPos1UV + normalize(duv_dy_approx) * 0.005) - 0.5;
+
+<span class="c">// --- ripple normal, from the cross product of the two world-scaled gradient steps ----</span>
+foamEffectDisplacementUV = normalize(cross(
+        vec3(stepScale.x, 0, effectsSample1.x - xOffsetEffectsSample.x),
+        vec3(0, stepScale.y, effectsSample1.x - yOffsetEffectsSample.x))).xy * vec2(-1, 1)
+    * (abs(effectsSample1.x) * 4.0) * g_flWaterEffectsRippleStrength;
+
+<span class="c">// --- silt normal, cubed so only strong trails push the debris UVs apart -------------</span>
+foamSiltEffectNormalXY = normalize(cross(
+        vec3(stepScale.x, 0, rippleFoamFromEffectsMap.y - rippleFoamDX.y),
+        vec3(0, stepScale.y, rippleFoamFromEffectsMap.y - rippleFoamDY.y))).xy * vec2(-1, 1)
+    * pow(rippleFoamFromEffectsMap.y, 3.5);</pre>
+</div>
+
+<div class="code wide">
+  <div class="label"><span>buffer construction, from the Source 2 Viewer renderer</span><b>Renderer.cs</b></div>
+<pre><span class="c">/// Screen space map of ripple, silt and foam decals that the fancy water shader reads.</span>
+public Framebuffer? WaterEffectsBuffer { get; private set; }
+
+<span class="c">/// The water effects map's "nothing here" value; its channels are read signed around the midpoint.</span>
+private static readonly Color4 WaterEffectsNeutral = new(32767f / 65535f, 32767f / 65535f, 32767f / 65535f, 0f);
+
+<span class="c">/// Scene pixels per water effects texel, horizontally and vertically.</span>
+public static (int X, int Y) WaterEffectsDownsample { get; } = (4, 2); <span class="c">// 6:3 in low settings</span>
+
+<span class="c">// The game's own target is D24S8; nothing here needs the stencil.</span>
+WaterEffectsBuffer = Framebuffer.Prepare(nameof(WaterEffectsBuffer), 4, 4, 0, ImageFormat.RGBA16161616, ImageFormat.D16);
+WaterEffectsBuffer.ClearColor = WaterEffectsNeutral;
+WaterEffectsBuffer.SetColorSamplerState(TextureMinFilter.Linear, TextureMagFilter.Linear, RsTextureAddressMode.Border);
+
+<span class="c">// Data rather than an image: fog would write its color into the ripple and foam channels.</span>
+Scene.FogInfo.SetFogUniforms(ViewBuffer.Data, viewerFogEnabled: false);
+
+<span class="c">// Furthest depth per block, so an occluder never reaches past its own silhouette.</span>
+depthDownsampleShader.SetUniform("g_vDownsampleFactor", new Vector2(downsampleX, downsampleY));</pre>
+</div>
+</section>
+
+<div class="sources">
+  <h2>Sources</h2>
+  <ol>
+    <li><a href="https://bsky.app/profile/skilful.bsky.social/post/3lrjdpb7gas24">Matthew Wilde (@skilful.bsky.social) — annotated reply thread</a>. Valve. All quotations attributed to Matthew are from this thread.</li>
+    <li><a href="https://bsky.app/profile/hillsguy.bsky.social/post/3lrc7446dzs2j">Hillsguy (@hillsguy.bsky.social) — original frame-capture breakdown</a>. Buffer resolution and channel assignments were read off a capture and later confirmed by Valve.</li>
+    <li><a href="https://github.com/ValveResourceFormat/ValveResourceFormat">ValveResourceFormat / Source 2 Viewer</a> — <span class="mono">Renderer/Shaders/water_csgo.frag.slang</span> and <span class="mono">Renderer/Renderer.cs</span>. All code excerpts are from here.</li>
+    <li><a href="https://github.com/ValveResourceFormat/ValveResourceFormat/releases/tag/15.0">Source 2 Viewer 15.0 release notes</a>: "Thanks to @H7perus for reverse engineering the CS2 Water Shader. This shader features refraction, ray marching, caustics, screen space reflections."</li>
+  </ol>
+</div>
+
+</div>
+
+</body></html>

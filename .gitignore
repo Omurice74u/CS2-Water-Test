@@ -1,0 +1,18 @@
+node_modules/
+dist/
+.vite/
+
+# Capture runs are large (GBs) and regenerable with scripts/capture.mjs.
+captures/
+
+# Reference photos: licensed images (Unsplash / Unsplash+), not for
+# redistribution. Keep them locally; the index of what they show is in
+# the README.
+reference/
+
+*.log
+.DS_Store
+Thumbs.db
+
+# Local Claude Code settings (per machine).
+.claude/settings.local.json

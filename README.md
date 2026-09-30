@@ -1,0 +1,68 @@
+# Water testbed
+
+A standalone three.js testbed for real-time water: bounded pools and flooded interiors, first person, near-still, turbid algae-laden water. The look aims to be physically based where it can be (energy-conserving light, measured optics, a real wave solver) and believable where cost demands. Unity 6/7 and Godot 4 are the eventual targets; nothing here depends on three.js beyond the plumbing.
+
+`CLAUDE.md` holds the project rules and the physical constraints every change is checked against. `WATER-HANDOFF.md` and `principles.md` hold the research and design notes.
+
+## Run it
+
+```
+npm install
+npm run dev          # http://localhost:5173
+```
+
+Use a desktop browser on a real GPU (Edge, Chrome, Brave). Embedded preview panes (e.g. an editor's built-in browser) can show artifacts the real browser doesn't, and an open tab uses the GPU, which skews benchmarks.
+
+## Controls
+
+| Input | Does |
+|---|---|
+| Left-click / drag | Footfall / wade through the water |
+| Right-drag | Orbit |
+| Wheel | Zoom |
+| Middle-drag | Pan |
+| 1-7 | Debug views: final, caustics, refraction offset, reflection, Fresnel, absorption, wetness |
+| C | Copy the camera as `eye=&aim=` URL parameters |
+| ` | On-screen telemetry: what the sim's shaders are doing, read off the GPU |
+| H | Save a session file (last 2 min of input + telemetry + camera + changed settings) to Downloads, for exact replay |
+
+Every setting in the panel has a ↺ reset button; "Reset all settings" is at the top. Any setting can also be set from the URL (`?secchi=1.4&look=Clean`); `view=` picks a debug view by name (`film`, `foam`, `silt`, `flow`, `oil`, `trace`, `rtrace`, `ao`, ...).
+
+## What's in it
+
+- **Waves**: a dispersive iWave height-field solver with shallow-water long waves, breaking, a turbulence field, a wading leg as a moving pressure source with a wake, breeze with gusts and shelter, fixed 90 Hz steps blended to the display.
+- **Light**: refraction and reflection traced against the scene (planar mirror + probe), exact Fresnel, a projected caustic volume (energy-audited to mean 1.0 per depth, with dispersion and forward-scatter blur), light reflected up onto posts and walls, sun penumbra that widens with distance (PCSS), Spencer-1995 glare.
+- **Water optics**: turbidity from the Secchi depth (Tyler, Kirk, Lee et al.), per-pixel silt stirred up by wading that settles out, looks: `Canal` (target), `Clearer`, `Clean` (inspection only).
+- **Surface**: foam from air entrained by breaking, splashes, fast legs and waves slapping stone (surfaces over seconds, subtle by design), oil sheen by thin-film interference, floating leaves and flecks.
+- **Stone**: procedural concrete, wet darkening, biofilm staining, meniscus, contact shading.
+
+### Work in progress
+
+- **Algae film** is off by default (Surface clutter → "algae film (WIP)"). Its transport and wading response work; its look (clumps, colour variation, margins) is partway there. Open items: foam-film interaction (tint, shared coverage, light filtering), the water body reading very dark in the Canal look, distance roughness.
+- **Leaves** are procedural placeholders; reference photos for species and decay stage are on hand locally.
+- **Next in the order of work**: light shafts (step 7), sharper caustics with a sub-grid filament layer, the pillar-caustics report.
+
+## Tools (`scripts/`)
+
+| Script | Does |
+|---|---|
+| `npm run capture -- --presets=... --views=... --label=... --size=WxH --extra="url params"` | Headed-browser captures of fixed camera presets (grazing, waterline, topdown, shadow, edge) and debug views into `captures/<run>/`, with the console log and contact sheets. Aborts on software rendering. |
+| `scripts/compare.mjs out.png x y w h scale "label=a.png" ...` | Side-by-side crops of captures |
+| `SIZE=2560x1440 scripts/bench.sh <label> "<url params>" [runs]` | GPU timer benchmark, min of N runs, per pass (`stress=1` adds a level's worth of geometry) |
+| `scripts/sequence.mjs <label> "<params>" ...` / `REPLAY=file.json scripts/sequence.mjs ...` | Frame-by-frame capture of a live wade, or of a recorded session (H key), with per-frame telemetry and a contact sheet |
+| `scripts/timeseries.mjs`, `scripts/zoom.mjs`, `scripts/sample.mjs` | Luminance over time, captures while the camera moves, pixel sampling |
+
+`Test Sessions/` holds recorded sessions that reproduced past bugs; replay them after sim changes.
+
+## Performance
+
+2560x1440, RTX 3060 Ti, stress scene, algae off: ~6.3 ms per frame. The underwater light volume is recomputed every other frame (View → "underwater light every N frames"). The water system is still over its 2 ms budget; `captures/*-perf/REPORT.md` (local) lists where the rest can come from.
+
+## Pushing to GitHub later
+
+```
+git remote add origin https://github.com/<you>/<repo>.git
+git push -u origin main
+```
+
+`captures/` and `reference/` are ignored: captures are regenerable, and the reference photos are licensed (Unsplash / Unsplash+) and must not be redistributed.
