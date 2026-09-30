@@ -272,7 +272,33 @@ void main() {
   vec2 filmSlope;
   float filmDepth;
   float filmGrain;
-  float film = wfFilm(vWorld.xz, filmC, flowHere, filmSlope, filmDepth, filmGrain);
+  float filmW = wfFilm(vWorld.xz, filmC, flowHere, filmSlope, filmDepth, filmGrain);
+  // The film as a Kubelka-Munk layer (see the floating-film shading below):
+  // one pigment, chlorophyll, which absorbs red and blue, so a bloom has one
+  // hue and varies in density. Optical thickness SX from the concentration
+  // and its clumping; reflectance over black R0 and transmittance T tend to
+  // the layer's own R_inf as it thickens; pressed mats a little darker.
+  vec3 filmR0 = vec3(0.0);
+  vec3 filmT = vec3(1.0);
+  if (filmC > 0.001) {
+    // Scum, not a fresh bloom: old algae with detritus and pollen, olive-
+    // khaki (CS2's scum; the pale scum in sebastian-schuster), in places
+    // fresher and greener.
+    const vec3 R_SCUM = vec3(0.22, 0.21, 0.08);
+    const vec3 R_FRESH = vec3(0.16, 0.22, 0.04);
+    vec3 rInf = mix(R_SCUM, R_FRESH, 0.5 * smoothstep(0.55, 0.9, wfTint.x)) * mix(0.9, 1.08, wfTint.z)
+              * mix(1.0, 0.85, clamp(tr.b - 1.0, 0.0, 1.0));
+    float SX = 1.2 * filmC * filmW;   // translucent: density variations show
+    vec3 kOverS = (1.0 - rInf) * (1.0 - rInf) / (2.0 * rInf);
+    vec3 kmA = 1.0 + kOverS;
+    vec3 kmB = sqrt(kmA * kmA - 1.0);
+    vec3 bsx = min(kmB * SX, vec3(20.0));
+    vec3 den = kmA * sinh(bsx) + kmB * cosh(bsx);
+    filmR0 = sinh(bsx) / den;
+    filmT = kmB / den;
+  }
+  // How much of what's under and reflected in the water the film hides.
+  float film = filmC > 0.001 ? 1.0 - filmT.g * filmT.g : 0.0;
   float foamShade;
   float foam = wfFoam(vWorld.xz, tr.a, flowHere, foamShade);
   bool filmSolid = max(film, foam) > 0.995;   // nothing below or reflected shows: skip the traces
@@ -527,7 +553,7 @@ void main() {
   float mtPrev = 0.0;
   float mt = 0.0;
   float mdt = 0.03;
-  bool reflTrace = uTraceMode != 2 && uTraceMode != 3 && !filmSolid;
+  bool reflTrace = uTraceMode != 2 && uTraceMode != 3 && foam <= 0.995;
   // 20 steps growing 1.28x from 3 cm reach ~15 m: past the farthest thing in
   // the courtyard (32 steps at 1.2x reached ~50 m for nothing).
   for (int i = 0; i < 20; i++) {
@@ -659,52 +685,19 @@ void main() {
     oilTint = fresC / max(fres, 1e-4);
     glint *= wfOilReflectance(clamp(dot(-V, H), 0.0, 1.0), oilT) / max(wsFresnel(dot(-V, H)), 1e-4);
   }
-  vec3 col = body * ((1.0 - fresC) * INV_N2) + refl * fresC + glint;
-
-  // --- floating film ------------------------------------------------------
-  // An algae mat on the surface replaces what the water shows (its
-  // reflection and the view into it): matte, riding the waves with its own
-  // relief, lit by the sun where the surface is lit and by the sky. Thicker
-  // (pressed) mats are a little darker. Wet leaves and scum have a faint,
-  // broad gloss.
-  if (film > 0.0) {
-    // The mat rides the smooth (sim) surface, not the chop, with its own
-    // clumps on it: a dense mat damps the ripples under it.
-    vec3 nBase = normalize(mix(n, rip, filmC));
-    vec3 nf = normalize(vec3(nBase.x - filmSlope.x, nBase.y, nBase.z - filmSlope.y));
-    float ndl = max(dot(nf, L), 0.0);
-    // Colour (references, Algea/: liz-harrell, micah-young): one pigment,
-    // chlorophyll, which absorbs red and blue, so a bloom has one hue and
-    // varies in density. As a Kubelka-Munk layer of optical thickness SX over
-    // the water: its reflectance over black R0 and transmittance T tend to
-    // the pigment's own R_inf (dense scum: chartreuse, ~15/22/2.5% linear)
-    // as it thickens, and a thin film shows the water through it, twice
-    // crossed (green-tinted water). Older, decaying patches shift slightly
-    // toward yellow-brown; pressed mats a little darker.
-    const vec3 R_INF = vec3(0.15, 0.22, 0.025);
-    const vec3 R_OLD = vec3(0.15, 0.16, 0.035);
-    vec3 rInf = mix(R_INF, R_OLD, 0.5 * smoothstep(0.6, 0.9, wfTint.y)) * mix(0.9, 1.08, wfTint.z)
-              * mix(1.0, 0.85, clamp(tr.b - 1.0, 0.0, 1.0));
-    float SX = filmC * mix(0.6, 1.6, filmGrain) * 2.5;          // optical thickness
-    vec3 kOverS = (1.0 - rInf) * (1.0 - rInf) / (2.0 * rInf);
-    vec3 kmA = 1.0 + kOverS;
-    vec3 kmB = sqrt(kmA * kmA - 1.0);
-    vec3 bsx = min(kmB * SX, vec3(20.0));
-    vec3 den = kmA * sinh(bsx) + kmB * cosh(bsx);
-    vec3 albedo = sinh(bsx) / den;                              // R0, over black
-    vec3 filmT = kmB / den;                                     // transmittance
-    // Self-shading: crevices see less sky and get less sun past their rims.
-    float ao = 1.0 - 0.45 * wfCavity;
-    vec3 eFilm = uSunColor * (ndl * sunVis * mix(1.0, 0.65, wfCavity)) + uSkyIrr * ao;
-    // Wet algae: small, fairly sharp highlights on the bump crowns (a slimy
-    // surface, Blinn ~150), weaker in the crevices.
-    vec3 hf = normalize(L - V);
-    const float GLOSS = 150.0;
-    float spec = (GLOSS + 2.0) * 0.15915494 * pow(max(dot(nf, hf), 0.0), GLOSS)
-               * wsFresnel(dot(-V, hf)) / (4.0 * max(dot(nf, -V), 0.1)) * (0.3 + 0.7 * filmGrain);
-    vec3 filmCol = albedo * 0.31830989 * eFilm + uSunColor * (sunVis * ndl * spec) + filmT * filmT * col;
-    col = mix(col, filmCol, film);
+  // Floating film (algae scum): it lies just under the air-water surface, so
+  // the surface's reflection and glint stay on top of it (reference: CS2's
+  // scum, shengnan-gao, sara-pashakhanlou), and what it sends up leaves
+  // through the surface like the water body, x (1 - F) / n^2. Below the
+  // surface it's the Kubelka-Munk layer computed above: its own reflectance
+  // lit by the light that got in (sun past the surface's shadow, and sky),
+  // plus the water body seen through it twice.
+  vec3 under = body;
+  if (filmC > 0.001) {
+    vec3 eFilm = uSunColor * ((1.0 - wsFresnel(L.y)) * max(L.y, 0.0) * sunVis) + uSkyIrr * 0.934;
+    under = body * filmT * filmT + filmR0 * 0.31830989 * eFilm;
   }
+  vec3 col = under * ((1.0 - fresC) * INV_N2) + refl * fresC + glint;
 
   // --- foam ------------------------------------------------------------------
   // Bubbles: a diffuse white scatterer on top of water and film, lit like

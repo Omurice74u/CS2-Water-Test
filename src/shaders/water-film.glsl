@@ -57,6 +57,15 @@ vec2 wfFlow(vec2 smoothedDrift) {
 // wfCavity (global) how far into a crevice (0-1), for self-shading.
 uniform sampler2D uClumpDetail;  // R height (equalised), GB slope (0.5 + s / 2), A cavity
 uniform float uClumpTile;        // m per repeat
+// Value noise in [-1, 1] (self-contained: not every pass that includes this
+// file includes water_noise).
+float wfHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float wfNoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(wfHash(i), wfHash(i + vec2(1.0, 0.0)), f.x), mix(wfHash(i + vec2(0.0, 1.0)), wfHash(i + vec2(1.0, 1.0)), f.x), f.y) * 2.0 - 1.0;
+}
 float wfCavity = 0.0;
 vec3 wfTint = vec3(0.5);         // colour-variation fields (see wfFilm)
 float wfFilm(vec2 xz, float c, vec2 flow, out vec2 slope, out float depth, out float grain) {
@@ -124,13 +133,25 @@ float wfFilm(vec2 xz, float c, vec2 flow, out vec2 slope, out float depth, out f
     wfBlend(texture(uFilmDetail, uv0 * 5.3 + 0.57).r, texture(uFilmDetail, uv1 * 5.3 + 0.57).r, w0, w1),
     // (a wrapped function of height drew contour rings on each clump)
     wfBlend(texture(uFilmDetail, uv0 * 31.0 + 0.71).r, texture(uFilmDetail, uv1 * 31.0 + 0.71).r, w0, w1));
-  d += (kh - 0.5) * mix(0.45, 0.15, clamp(c, 0.0, 1.0));
-  float e = max(fwidth(d), 0.02);
-  depth = clamp((d - (1.0 - c)) / max(c, 0.05) * 3.0, 0.0, 1.0);
-  // Margins thin out: a mat's edge is a thinner, part-transparent layer the
-  // water shows through before the clumps break up; deep inside it's opaque.
-  float margin = mix(0.55, 1.0, smoothstep(0.0, 0.45, depth));
-  return smoothstep(1.0 - c - e, 1.0 - c + e, d) * margin;
+  // Density, not coverage (the film rebuild; CS2's scum, shiva-mardahi,
+  // micah-young): a scum thins out gradually, and stirring stretches it into
+  // filaments far finer than the sim's 3 cm grid, nested layers of thicker
+  // and thinner film. The sim's concentration keeps the large folds, so
+  // bands along its contours (4 per unit, wobbled by the marbling detail)
+  // stand in for the unresolved layers; they fade where the contours crowd
+  // closer than a pixel or two. A fine soft grain on top. Returns the
+  // density factor w (mean 1, so the amount of algae still follows c); the
+  // layer's optical thickness is c x w (water.frag.glsl, Kubelka-Munk).
+  float phase = c * 4.0 + 0.4 * (clamp(d, 0.0, 1.0) - 0.5);
+  float band = smoothstep(0.25, 0.75, 0.5 + 0.5 * cos(6.2831853 * phase));
+  band = mix(0.5, band, clamp(1.0 - 1.5 * fwidth(phase), 0.0, 1.0));
+  // Grain: procedural (a tiled texture's repeat read as a grid), ~1 cm,
+  // faded out where it's finer than a pixel.
+  vec2 gq = xz / 0.012;
+  float grainN = wfNoise(gq) * clamp(1.5 - 2.0 * max(fwidth(gq.x), fwidth(gq.y)), 0.0, 1.0);
+  float w = mix(0.45, 1.55, band) * (1.0 + 0.12 * grainN);
+  depth = d;
+  return w;
 }
 
 // Foam at xz, given the grid's foam cover f and the surface flow there:

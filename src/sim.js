@@ -1069,9 +1069,15 @@ export class WaveSim {
             vec4 t = texelFetch(uTransport, c, 0);
             vec2 xz = ((vec2(c) + 0.5) / vec2(uSize) - 0.5) * uPoolSize;
             float n = 0.5 + 0.35 * noise3(vec3(xz / 1.5, 3.1)) + 0.15 * noise3(vec3(xz / 0.6, 7.7));
+            // Laid down as a scum that has already been stirred (CS2's scum,
+            // shiva-mardahi): streaks ~35 cm apart (11 cells, so the grid
+            // resolves them), folded by warped noise, inside the patchiness.
+            vec2 perp = vec2(-0.33, 0.94);
+            float warp = 1.6 * noise3(vec3(xz / 1.2, 1.3)) + 0.5 * noise3(vec3(xz / 0.45, 4.2));
+            float bands = 0.5 + 0.5 * sin(dot(xz, perp) * 6.2831853 / 0.35 + 3.0 * warp);
             // The pool mask itself: the forcing pass may not have run yet.
             float water = texture(uMask, (vec2(c) + 0.5) / vec2(uSize)).r;
-            float g = water > 0.5 ? uAmount * clamp(0.2 + 1.6 * n, 0.0, 2.0) : 0.0;
+            float g = water > 0.5 ? uAmount * clamp((0.2 + 1.6 * n) * mix(0.35, 1.3, bands), 0.0, 2.0) : 0.0;
             gl_FragColor = vec4(t.rg, g, t.a);
           }`,
         uniforms: {
