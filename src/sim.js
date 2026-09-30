@@ -7,8 +7,25 @@ import noiseGlsl from './shaders/noise.glsl?raw';
 import transportFrag from './shaders/transport.frag.glsl?raw';
 import clutterFrag from './shaders/clutter.frag.glsl?raw';
 import aerationFrag from './shaders/aeration.frag.glsl?raw';
+import eddyFrag from './shaders/eddy.frag.glsl?raw';
 
 THREE.ShaderChunk.water_noise = noiseGlsl;
+// Stirring (eddy.frag.glsl): the stream function psi at cell corners. The
+// includer declares uEddyPsi, uSize and uTexelM.
+THREE.ShaderChunk.water_eddy = /* glsl */ `
+float eddyPsi(ivec2 k) {
+  if (k.x < 0 || k.y < 0 || k.x >= uSize.x || k.y >= uSize.y) return 0.0;
+  return texelFetch(uEddyPsi, k, 0).r;
+}
+// Outward stirring velocity (m/s) through face o of cell c: the difference
+// of the face's two corners, so a cell's four sum to exactly zero.
+float eddyFlux(ivec2 c, ivec2 o) {
+  // The face's two corners, ordered so the difference is the outward flux.
+  ivec2 a = o.x > 0 ? c + ivec2(1, 1) : o.x < 0 ? c : o.y > 0 ? c + ivec2(0, 1) : c + ivec2(1, 0);
+  ivec2 b = o.x > 0 ? c + ivec2(1, 0) : o.x < 0 ? c + ivec2(0, 1) : o.y > 0 ? c + ivec2(1, 1) : c;
+  return (eddyPsi(a) - eddyPsi(b)) / uTexelM;
+}
+`;
 
 export const MAX_IMPULSES = 32;
 const MAX_PRESSURE = 4;
@@ -159,6 +176,9 @@ export class WaveSim {
       wakeFollow: 0.4,       // share of a leg's velocity its near wake is dragged along at
       filmClear: 0.05,       // m: churned water pushes film away at -this x grad(u') (u' ~ 0.25 m/s in a wake: ~0.1 m/s)
       driftLeak: 1.0,        // s: surface velocity the waves don't sustain leaks away over this
+      eddyStir: 1.0,         // rms stirring speed of the eddies, x u' (eddy.frag.glsl)
+      largeEddy: 0.3,        // m: the slow eddies a wake leaves turning for seconds
+      shedding: 0.25,        // lateral speed of a moving leg's shed vortices, x its speed
       airRise: 0.025,        // m/s: entrained bubbles' rise speed. Air trapped in turbid, organic water breaks into
                              // fine bubbles (0.1-0.3 mm, ~1-3 cm/s): foam comes up over seconds, thin and uneven
       fineRise: 0.01,        // m/s: fine (~0.2 mm) bubbles' rise speed: they linger, milky
@@ -210,6 +230,7 @@ export class WaveSim {
     this.impulseData = new Float32Array(MAX_IMPULSES * 4);
     this.pressureData = new Float32Array(MAX_PRESSURE * 4);
     this.pressureVelData = new Float32Array(MAX_PRESSURE * 4);
+    this.shedPhaseData = new Float32Array(MAX_PRESSURE);
     this.amplitude = 0.135;  // metres per height unit, set by the renderer's amplitude
 
     this.simMat = new THREE.ShaderMaterial({
@@ -308,6 +329,41 @@ export class WaveSim {
       },
     });
 
+    // Stirring (eddy.frag.glsl): R stream function at cell corners, GB the
+    // column-mean velocity silt moves with. Read by the transport, the
+    // silt/oil pass and the floating debris.
+    this.eddyRead = new THREE.WebGLRenderTarget(this.width, this.height, rtOptions);
+    this.eddyWrite = new THREE.WebGLRenderTarget(this.width, this.height, rtOptions);
+    this.eddyU = { value: this.eddyRead.texture };   // shared by every reader, swapped each step
+    this.eddyMat = new THREE.ShaderMaterial({
+      vertexShader: quadVert,
+      fragmentShader: eddyFrag,
+      depthTest: false,
+      depthWrite: false,
+      toneMapped: false,
+      uniforms: {
+        uState: { value: null },
+        uEddyPrev: { value: null },
+        uForcing: { value: this.forcing.texture },
+        uTransport: { value: null },
+        uSize: { value: size },
+        uTexelM: { value: this.metresPerTexel },
+        uDt: { value: 0 },
+        uEddy: { value: 0.08 },
+        uLargeEddy: { value: 0.3 },
+        uLargeShare: { value: 0.1 },   // wake swirl speeds a few diameters back are ~0.1-0.15 U
+        uStir: { value: 1 },
+        uShed: { value: 0.25 },
+        uStrouhal: { value: 0.2 },
+        uTime: { value: 0 },
+        uPressure: fu0.uPressure,
+        uPressureVel: fu0.uPressureVel,
+        uShedPhase: { value: this.shedPhaseData },
+        uPressureCount: fu0.uPressureCount,
+      },
+    });
+    this.transportMat.uniforms.uEddyPsi = this.eddyU;
+
     // Suspended silt (clutter.frag.glsl): R silt g/m^3, G reserved (oil).
     this.clutterRead = new THREE.WebGLRenderTarget(this.width, this.height, rtOptions);
     this.clutterWrite = new THREE.WebGLRenderTarget(this.width, this.height, rtOptions);
@@ -345,6 +401,7 @@ export class WaveSim {
         uPatchiness: this.transportMat.uniforms.uPatchiness,
         uWindDrift: this.transportMat.uniforms.uWindDrift,
         uOilSpread: { value: 2e-7 },
+        uEddyPsi: this.eddyU,
       },
     });
 
@@ -559,6 +616,11 @@ export class WaveSim {
 
   get clutterTexture() {
     return this.clutterRead.texture;
+  }
+
+  // The stirring texture's uniform (eddy.frag.glsl), kept current each step.
+  get eddyUniform() {
+    return this.eddyU;
   }
 
   get fixedDt() {
@@ -840,6 +902,11 @@ export class WaveSim {
       const v2 = Math.min(s.vel[0] * s.vel[0] + s.vel[1] * s.vel[1], vMax * vMax);
       this.pressureData.set([s.pos[0], s.pos[1], s.radius, s.depth], pi * 4);
       this.pressureVelData.set([s.vel[0], s.vel[1], v2 / (2 * GRAVITY) / this.amplitude, pr], pi * 4);
+      // Vortex shedding phase: advances at k U (k = 2 pi St / D), so the
+      // street stays where it was shed (eddy.frag.glsl).
+      const U = Math.min(Math.hypot(s.vel[0], s.vel[1]), 2);
+      s.shedPhase = ((s.shedPhase || 0) + 2 * Math.PI * 0.2 / (2 * s.radius) * U * this.fixedDt) % (2 * Math.PI);
+      this.shedPhaseData[pi] = s.shedPhase;
       pi++;
     }
     u.uCoeff.value = GRAVITY * dt * dt / this.metresPerTexel;
@@ -907,6 +974,21 @@ export class WaveSim {
     au.uSplashCount.value = impulseCount;
     this._render(this.aerationMat, this.aerationWrite);
     [this.aerationRead, this.aerationWrite] = [this.aerationWrite, this.aerationRead];
+
+    // Stirring, from the turbulence just solved.
+    const eu = this.eddyMat.uniforms;
+    eu.uState.value = this.read.texture;
+    eu.uTransport.value = this.transportRead.texture;
+    eu.uEddy.value = p.eddy;
+    eu.uStir.value = p.eddyStir;
+    eu.uShed.value = p.shedding;
+    eu.uTime.value = this.time;
+    eu.uDt.value = this.fixedDt;
+    eu.uLargeEddy.value = p.largeEddy;
+    eu.uEddyPrev.value = this.eddyRead.texture;
+    this._render(this.eddyMat, this.eddyWrite);
+    [this.eddyRead, this.eddyWrite] = [this.eddyWrite, this.eddyRead];
+    this.eddyU.value = this.eddyRead.texture;
 
     // Surface transport, once per fixed step, from the heights just solved.
     const tu = this.transportMat.uniforms;

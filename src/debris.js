@@ -96,8 +96,25 @@ const stepFrag = /* glsl */ `
   uniform int uCount;
   uniform vec4 uPosts[16];        // (x, z, cos, sin), (hw, hd, top, present)
   uniform vec4 uLegs[4];          // xy leg position (pool metres from the corner), z radius, w presence
+  uniform sampler2D uEddyPsi;     // sim stirring: stream function at cell corners (eddy.frag.glsl)
+  uniform vec2 uSimSize;          // sim grid, texels
   #include <water_noise>
   ${LEAF_GLSL}
+
+  // The eddies' stirring felt by a floating thing of half-size a: v = (dpsi/dz,
+  // -dpsi/dx), differenced across its extent, which is the stirring averaged
+  // over it: eddies smaller than a leaf push its two ends opposite ways and
+  // largely cancel; the slow wake eddies carry it round.
+  float uAvgHalf;
+  vec2 eddyAt(vec2 xz) {
+    vec2 t = 1.0 / uSimSize;
+    vec2 uv = ((xz / uPoolSize + 0.5) * uSimSize + 0.5) * t;
+    float dx = uPoolSize.x * t.x;
+    float n = max(uAvgHalf / dx, 1.0);   // half-width in texels
+    float px = textureLod(uEddyPsi, uv + vec2(n * t.x, 0.0), 0.0).r - textureLod(uEddyPsi, uv - vec2(n * t.x, 0.0), 0.0).r;
+    float pz = textureLod(uEddyPsi, uv + vec2(0.0, n * t.y), 0.0).r - textureLod(uEddyPsi, uv - vec2(0.0, n * t.y), 0.0).r;
+    return vec2(pz, -px) / (2.0 * n * dx);
+  }
 
   vec2 flowAt(vec2 xz) {
     vec2 uv = xz / uPoolSize + 0.5;
@@ -105,7 +122,7 @@ const stepFrag = /* glsl */ `
     float gust = wsGust(xz, uWindDir, uWindSpeed, uTime);
     float g = mix(1.0, mix(0.35, 1.922, gust), uPatchiness);
     float shelter = mix(1.0, textureLod(uShelter, uv, 0.0).r, uShelterAmount);
-    return u + uWindDir * (uWindDrift * uWindSpeed * g * shelter);
+    return u + eddyAt(xz) + uWindDir * (uWindDrift * uWindSpeed * g * shelter);
   }
 
   void main() {
@@ -114,6 +131,7 @@ const stepFrag = /* glsl */ `
     if (c.y * ${SIDE} + c.x >= uCount) { gl_FragColor = p; return; }
     float rad = 0.5 * dExt(p.w).x;   // the leaf's half-length, stem included
 
+    uAvgHalf = 0.5 * dExt(p.w).x;
     // Midpoint step along the drift.
     vec2 v1 = flowAt(p.xy);
     vec2 v2 = flowAt(p.xy + 0.5 * uDt * v1);
@@ -324,6 +342,8 @@ export function createDebris(renderer, { poolW, poolD, waterU, sim, posts, count
       uCount: { value: count },
       uPosts: { value: posts },
       uLegs: { value: legs },
+      uEddyPsi: sim.eddyUniform,
+      uSimSize: { value: new THREE.Vector2(sim.width, sim.height) },
     },
     depthTest: false,
     depthWrite: false,

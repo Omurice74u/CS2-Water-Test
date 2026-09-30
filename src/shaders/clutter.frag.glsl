@@ -50,8 +50,10 @@ uniform float uShelterAmount;
 uniform float uPatchiness;
 uniform float uWindDrift;
 uniform float uOilSpread;       // m^2/s per nm of thickness
+uniform sampler2D uEddyPsi;     // eddy.frag.glsl: R stirring stream function at cell corners, GB column-mean velocity
 
 #include <water_noise>
+#include <water_eddy>
 
 // The surface drift (as transport.frag.glsl): water plus the wind's drag.
 vec2 surfDrift(ivec2 p) {
@@ -90,14 +92,17 @@ void main() {
     if (!isWater(nb)) continue;
     float Sn = texelFetch(uClutter, nb, 0).r;
     float qn = max(texelFetch(uState, nb, 0).b, 0.0);
-    float vf = 0.5 * dot(u + texelFetch(uTransport, nb, 0).rg, vec2(o));
+    // Silt is mixed through the column: it moves with the column-mean
+    // velocity (short waves' sloshing averages out), and the eddies stir it.
+    float ve = eddyFlux(c, o);
+    float vf = 0.5 * dot(texelFetch(uEddyPsi, c, 0).gb + texelFetch(uEddyPsi, nb, 0).gb, vec2(o)) + ve;
     vf = clamp(vf, -0.125 * uTexelM / uDt, 0.125 * uTexelM / uDt);   // CFL (see transport.frag.glsl cflCap)
     dS -= vf > 0.0 ? vf * S0 : vf * Sn;
     float nuf = min(0.5 * (nu + 1e-4 + 0.1 * uEddy * sqrt(qn)), 0.1 * uTexelM * uTexelM / uDt);
     dS += nuf * (Sn - S0) / uTexelM;
     // Oil: upwind flux on the surface drift, and spreading.
     float on = texelFetch(uClutter, nb, 0).g;
-    float vs = 0.5 * dot(v0 + surfDrift(nb), vec2(o));
+    float vs = 0.5 * dot(v0 + surfDrift(nb), vec2(o)) + ve;
     vs = clamp(vs, -0.125 * uTexelM / uDt, 0.125 * uTexelM / uDt);   // CFL (see transport.frag.glsl cflCap)
     dO -= vs > 0.0 ? vs * o0 : vs * on;
     dO += min(uOilSpread * 0.5 * (o0 + on), 0.1 * uTexelM * uTexelM / uDt) * (on - o0) / uTexelM;

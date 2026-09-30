@@ -28,6 +28,9 @@ const url = `${BASE}?drips=0&${camera}${settings ? `&${settings}` : ''}${extra ?
 
 const browser = await chromium.launch({ channel: 'msedge', headless: false, args: ['--ignore-gpu-blocklist'] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+// A shader that fails to compile only logs an error and renders nothing:
+// report it, or a whole run is judged on a missing pass.
+page.on('console', (m) => { if (m.type() === 'error') console.log(`[page error] ${m.text().slice(0, 400)}`); });
 await page.goto(url);
 await page.waitForFunction(() => window.__sim, null, { timeout: 60000 });
 await page.waitForTimeout(4000);

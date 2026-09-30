@@ -33,6 +33,7 @@ Every setting in the panel has a ↺ reset button; "Reset all settings" is at th
 - **Waves**: a dispersive iWave height-field solver with shallow-water long waves, breaking, a turbulence field, a wading leg as a moving pressure source with a wake, breeze with gusts and shelter, fixed 90 Hz steps blended to the display.
 - **Light**: refraction and reflection traced against the scene (planar mirror + probe), exact Fresnel, a projected caustic volume (energy-audited to mean 1.0 per depth, with dispersion and forward-scatter blur), light reflected up onto posts and walls, sun penumbra that widens with distance (PCSS), Spencer-1995 glare.
 - **Water optics**: turbidity from the Secchi depth (Tyler, Kirk, Lee et al.), per-pixel silt stirred up by wading that settles out, looks: `Canal` (target), `Clearer`, `Clean` (inspection only).
+- **Stirring**: turbulent water swirls as well as flows: eddies at the sim's eddy size, slow ~30 cm eddies a wake leaves turning for seconds, and vortices shed to alternate sides behind a moving leg (Strouhal 0.2), as a divergence-free stream function carried by foam, film, silt, oil and leaves (leaves feel it averaged over their length). Silt moves with the column-mean velocity (short waves' sloshing averages out over the depth). Churned water loses its surface drift to eddy mixing (u'/l).
 - **Surface**: foam from air entrained by breaking, splashes, fast legs and waves slapping stone (surfaces over seconds, subtle by design), oil sheen by thin-film interference, floating leaves (maple, ovate and heart-shaped, 6-14 cm, decaying: speckled, veined, darker at the edges, with wet patches; gathered in drifts) and flecks.
 - **Stone**: procedural concrete, wet darkening, biofilm staining, meniscus, contact shading.
 
@@ -50,7 +51,7 @@ Every setting in the panel has a ↺ reset button; "Reset all settings" is at th
 | `SIZE=2560x1440 scripts/bench.sh <label> "<url params>" [runs]` | GPU timer benchmark, min of N runs, per pass (`stress=1` adds a level's worth of geometry) |
 | `scripts/sequence.mjs <label> "<params>" ...` / `REPLAY=file.json scripts/sequence.mjs ...` | Frame-by-frame capture of a live wade, or of a recorded session (H key), with per-frame telemetry and a contact sheet |
 | `scripts/leafclick.mjs` | Plants a leg on a floating leaf and logs that leaf's position every frame (it should slide off, not jump). Leaves are seeded the same on every load, so sessions replay against the same layout |
-| `scripts/leafdrift.mjs "Test Sessions/<file>.json"` | Replays a session tracking every leaf; reports leaf speeds away from the legs and the longest glides (how far leaves coast once the leg has passed) |
+| `scripts/leafdrift.mjs "Test Sessions/<file>.json"` | Replays a session tracking every leaf; reports leaf speeds away from the legs and the longest glides (how far leaves coast once the leg has passed, and how straight: 1 = a puck's slide) |
 | `scripts/timeseries.mjs`, `scripts/zoom.mjs`, `scripts/sample.mjs` | Luminance over time, captures while the camera moves, pixel sampling |
 
 `Test Sessions/` holds recorded sessions that reproduced past bugs; replay them after sim changes.

@@ -1101,6 +1101,9 @@ async function main() {
   fSim.add(sim.params, 'breakFull', 0.2, 0.8, 0.01).name('breaking limit (slope)');
   fSim.add(sim.params, 'breakRate', 0, 60, 1).name('breaking loss (1/s)');
   fSim.add(sim.params, 'eddy', 0.03, 0.3, 0.005).name('eddy size (m)');
+  fSim.add(sim.params, 'eddyStir', 0, 3, 0.05).name('eddy stirring (x u\')');
+  fSim.add(sim.params, 'shedding', 0, 1, 0.01).name('vortex shedding (x leg speed)');
+  fSim.add(sim.params, 'largeEddy', 0, 1, 0.01).name('slow wake eddies (m)');
   fSim.add(sim.params, 'turbForcing', 0, 3, 0.05).name('eddy push (x rho u\'^2)');
   fSim.add(sim.params, 'breakToTurb', 0, 1, 0.05).name('breaking -> turbulence');
   fSim.add(sim.params, 'breeze', 0, 0.003, 0.00005).name('breeze pressure (m)');

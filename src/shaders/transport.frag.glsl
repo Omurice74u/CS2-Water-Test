@@ -65,6 +65,7 @@ uniform int uPressureCount;
 uniform float uWakeFollow;      // share of a leg's velocity its near wake moves at
 uniform float uDriftLeak;       // s: time over which velocity the waves don't sustain leaks away
 uniform float uEddy;            // m: size of the energy-carrying eddies (sim.frag.glsl)
+uniform sampler2D uEddyPsi;     // stirring: stream function at cell corners (eddy.frag.glsl)
 uniform float uFilmSpread;      // m^2/s per unit Γ: spreading into open water
 uniform float uFilmStiff;       // m^2/s per unit Γ past full cover: a pressed mat pushing back
 uniform float uFilmClear;       // m: how hard churned water pushes film away (v = -k grad u')
@@ -74,6 +75,7 @@ uniform float uFoamCollapse;    // s: packed froth's collapse time at full cover
 uniform float uFoamSpread;      // m^2/s: bubble rafts spreading and jostling apart (Marangoni)
 
 #include <water_noise>
+#include <water_eddy>
 
 bool isWater(ivec2 p) {
   if (p.x < 0 || p.y < 0 || p.x >= uSize.x || p.y >= uSize.y) return false;
@@ -233,9 +235,12 @@ void main() {
     ivec2 nb = c + o;
     if (!isWater(nb)) continue;        // walls pass nothing
     float gn = texelFetch(uTransport, nb, 0).b;
-    // Outward velocity through this face.
-    float vf = 0.5 * dot(vAt(c) + vAt(nb), vec2(o));
-    float vg = 0.5 * dot(vFilm(c) + vFilm(nb), vec2(o));
+    // Outward velocity through this face, with the eddies' stirring
+    // (divergence-free: it moves film and foam around, never piles them).
+    float ve = eddyFlux(c, o);
+    float vmax = 0.125 * uTexelM / uDt;
+    float vf = clamp(0.5 * dot(vAt(c) + vAt(nb), vec2(o)) + ve, -vmax, vmax);
+    float vg = clamp(0.5 * dot(vFilm(c) + vFilm(nb), vec2(o)) + ve, -vmax, vmax);
     dGamma -= vg > 0.0 ? vg * g0 : vg * gn;          // out of here, or in from there
     float fn = texelFetch(uTransport, nb, 0).a;
     dFoam -= vf > 0.0 ? vf * f0 : vf * fn;

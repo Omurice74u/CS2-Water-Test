@@ -1,7 +1,7 @@
 // How freely leaves glide: replays a recorded session (H key) and tracks
 // every leaf every 50 ms, then reports leaf speeds away from the legs and the
 // "glides": runs a leaf keeps moving faster than 0.15 m/s once it's more than
-// 0.3 m from any leg (how far and how long it coasts).
+// 0.3 m from any leg (how far and how long it coasts, and how straight).
 // usage: node scripts/leafdrift.mjs "Test Sessions/<file>.json" [extra url params]
 import { chromium } from 'playwright-core';
 import { readFileSync } from 'node:fs';
@@ -55,8 +55,8 @@ for (let k = 1; k < samples.length; k++) {
     const nearLeg = [...a.legs, ...c.legs].some((l) => Math.hypot(l[0] - x, l[1] - z) < 0.3);
     if (!nearLeg) far.push(v);
     if (!nearLeg && v > 0.15) {
-      run[i] = run[i] || { d: 0, t: 0 };
-      run[i].d += v * dt; run[i].t += dt;
+      run[i] = run[i] || { d: 0, t: 0, x0: a.xz[i * 2], z0: a.xz[i * 2 + 1] };
+      run[i].d += v * dt; run[i].t += dt; run[i].x1 = x; run[i].z1 = z;
     } else if (run[i]) { glides.push(run[i]); run[i] = null; }
   }
 }
@@ -67,4 +67,9 @@ glides.sort((a, b) => b.d - a.d);
 console.log(`${n} leaves, ${samples.length} samples over ${samples[samples.length - 1].t.toFixed(1)} s`);
 console.log(`speed away from legs (m/s): median ${pct(0.5)}  p95 ${pct(0.95)}  p99 ${pct(0.99)}  max ${pct(1)}`);
 console.log(`glides (> 0.15 m/s, > 0.3 m from a leg): ${glides.length}, total ${glides.reduce((s, g) => s + g.d, 0).toFixed(2)} m`);
-console.log('longest:', glides.slice(0, 8).map((g) => `${(g.d * 100).toFixed(0)} cm / ${g.t.toFixed(2)} s`).join(', '));
+// Straightness: net distance / path length (1 = a puck's straight slide,
+// lower = carried round by swirls).
+const straight = (g) => Math.hypot(g.x1 - g.x0, g.z1 - g.z0) / Math.max(g.d, 1e-6);
+console.log('longest:', glides.slice(0, 8).map((g) => `${(g.d * 100).toFixed(0)} cm / ${g.t.toFixed(2)} s (straight ${straight(g).toFixed(2)})`).join(', '));
+const long = glides.filter((g) => g.d > 0.2);
+if (long.length) console.log(`glides over 20 cm: ${long.length}, mean straightness ${(long.reduce((s, g) => s + straight(g), 0) / long.length).toFixed(2)}`);
