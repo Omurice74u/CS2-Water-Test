@@ -91,7 +91,7 @@ const LOOKS = {
   // is gone and only the sky's reflection is left. Visibility a few cm.
   Mud: { secchi: 0.05, backscatter: 0.03, chop: 0.42, organics: 0, attenShape: [0.95, 1.0, 1.25], scatterShare: 0.9,
     scum: 0, oil: 0, debris: 400, sim: { siltStir: 400, siltPuff: 150 } },
-  Clean: { secchi: 12, backscatter: 0.01, chop: 0.3, organics: 0, attenShape: [3.0, 1.0, 0.75], scatterShare: 0.4,
+  Clean: { secchi: 12, backscatter: 0.01, chop: 0.15, organics: 0, attenShape: [3.0, 1.0, 0.75], scatterShare: 0.4,
     scum: 0, oil: 0, debris: 0, sim: { siltStir: 0, siltPuff: 0 } },   // a clean floor has no loose sediment
 };
 const HEMI_INTENSITY = 2.6;
