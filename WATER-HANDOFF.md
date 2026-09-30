@@ -1,8 +1,8 @@
 # Interactive water prototype: handoff
 
 Everything needed to pick this up cold. A standalone water project: bounded pools
-and flooded interiors, first person, near-still water, Unity 6.x/7 primary with
-Godot 4 as the current prototype engine.
+and flooded interiors, first person, near-still water. Prototyped in three.js; the
+techniques should port to Unity and Godot.
 
 Nothing here has shipped. The Unity code is untested. The three.js demo runs and
 was verified headless, but only under software rendering at 1 fps, so its *look*

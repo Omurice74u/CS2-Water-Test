@@ -1,7 +1,7 @@
 # Water prototype: project rules
 
 ## Context
-- A standalone three.js water testbed: bounded pools and flooded interiors, first person, near-still water. Build freely in three.js: Unity 6.x/7 and Godot 4 are the eventual targets, but portability is not a reason to reject or weaken a technique. Extra render passes are fine; note a port cost in one line at most.
+- A standalone three.js water testbed (its own project, not tied to any one game): bounded pools and flooded interiors, first person, near-still water. Build freely in three.js: the techniques should port to engines such as Unity and Godot, but portability is not a reason to reject or weaken a technique. Extra render passes are fine; note a port cost in one line at most.
 - WATER-HANDOFF.md holds the research and design notes. README.md covers running the testbed, controls, tools and status (the algae film is a work in progress, off by default). CS2's water is a reference for technique, not for physical correctness. When CS2's approach conflicts with the constraints below, follow the constraints and note the conflict.
 
 ## Working loop (required for every visual change)
