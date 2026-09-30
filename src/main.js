@@ -830,9 +830,9 @@ async function main() {
     rcBiofilm: { value: 0.35 },
   };
   // Sunlight through the surface, projected per depth slice (causticVolume.js).
-  const causticVol = createCausticVolume(renderer, waterLightU, { poolW: POOL_W, poolD: POOL_D });
+  const causticVol = createCausticVolume(renderer, waterLightU, { poolW: POOL_W, poolD: POOL_D, texW: 768, texH: 576, gridW: 448, gridH: 336 });
   Object.assign(waterLightU, {
-    rcCausticSharp: { value: causticVol.sharp.texture },
+    rcCausticSharp: { value: causticVol.smooth.texture },   // the sharp pattern, reconstructed (causticVolume.js)
     rcCausticBlur: { value: causticVol.blurred.texture },
     rcSliceDepth: { value: SLICE_DEPTHS },
     rcReflSlices: { value: causticVol.reflected.texture },

@@ -57,6 +57,13 @@ export function createCausticVolume(renderer, uniforms, { poolW, poolD, texW = 5
   };
   const sharp = new THREE.WebGLArrayRenderTarget(texW, texH, SLICE_DEPTHS.length, sliceOpts);
   const blurred = new THREE.WebGLArrayRenderTarget(texW, texH, SLICE_DEPTHS.length, sliceOpts);
+  // The sharp pattern as stone reads it: reconstructed over ~1 texel. The
+  // raw deposit is a field of flat-shaded triangles on a 1.6 cm grid; read
+  // directly it showed the grid as a crosshatch, and a lone ray of one colour
+  // (dispersion) as a single red, green or blue texel. The smoothing is a
+  // little wider than the sun's own blur (0.5 x depth x tan 0.53 deg, <5 mm
+  // here) and keeps the total (a normalised Gaussian).
+  const smooth = new THREE.WebGLArrayRenderTarget(texW, texH, SLICE_DEPTHS.length, sliceOpts);
   const tmp = new THREE.WebGLRenderTarget(texW, texH, sliceOpts);
   // Reflected light, ~3 cm texels. Deliberately not aligned with the surface
   // grid: with a texel per grid vertex every pixel centre sits on a vertex and
@@ -434,8 +441,14 @@ export function createCausticVolume(renderer, uniforms, { poolW, poolD, texW = 5
         if (uSigma < 0.3) { outColor = vec4(fetch(uv), 1.0); return; }
         vec3 acc = vec3(0.0);
         float wsum = 0.0;
+        // Taps over +/- 3 sigma, spaced 0.25 sigma but never closer than
+        // 0.75 texel (bilinear fills between): a narrow blur takes ~9 taps,
+        // not 25.
+        float stp = max(0.25 * uSigma, 0.75);
+        int nt = int(min(ceil(3.0 * uSigma / stp), 12.0));
         for (int i = -12; i <= 12; i++) {
-          float x = float(i) * 0.25 * uSigma;
+          if (i < -nt || i > nt) continue;
+          float x = float(i) * stp;
           float w = exp(-0.5 * (x / uSigma) * (x / uSigma));
           acc += fetch(uv + uDir * x) * w;
           wsum += w;
@@ -589,6 +602,22 @@ export function createCausticVolume(renderer, uniforms, { poolW, poolD, texW = 5
     }
 
     mark('caustics:blur');
+    const texelS = poolW / texW;
+    for (let s = 0; s < SLICE_DEPTHS.length; s++) {
+      const sun = 0.5 * SLICE_DEPTHS[s] * 0.00925 / texelS;
+      const sigma = Math.hypot(0.9, sun);
+      blurA.uniforms.uSrc.value = sharp.texture;
+      blurA.uniforms.uSize.value.set(texW, texH);
+      blurA.uniforms.uSigma.value = sigma;
+      blurA.uniforms.uLayer.value = s;
+      blurA.uniforms.uDir.value.set(1 / texW, 0);
+      drawQuad(blurA, tmp);
+      blurB.uniforms.uSrc.value = tmp.texture;
+      blurB.uniforms.uSize.value.set(texW, texH);
+      blurB.uniforms.uSigma.value = sigma;
+      blurB.uniforms.uDir.value.set(0, 1 / texH);
+      drawQuad(blurB, smooth, s);
+    }
     // 3. blur by the forward-scattered spread over the slant path to each slice.
     const L = u.rcSunDir.value.clone().normalize();
     const cosW = Math.sqrt(1 - (1 - L.y * L.y) / (1.333 * 1.333));
@@ -701,5 +730,5 @@ export function createCausticVolume(renderer, uniforms, { poolW, poolD, texW = 5
     return out;
   }
 
-  return { sharp, blurred, reflected: reflBlurred, params, update, readSlices, readReflected, slices: SLICE_DEPTHS };
+  return { sharp, smooth, blurred, reflected: reflBlurred, params, update, readSlices, readReflected, slices: SLICE_DEPTHS };
 }

@@ -56,7 +56,7 @@ Every setting in the panel has a ↺ reset button; "Reset all settings" is at th
 
 ## Performance
 
-2560x1440, RTX 3060 Ti, stress scene, algae off: **~5.2 ms per frame**, of which the water system is ~3.2 ms (water shader 1.64, underwater light volume ~0.5 averaged, mirror 0.33, sim 0.43, refraction pass 0.28). Knobs in the View folder: "underwater light every N frames" (2), "refraction pass resolution" (0.5 x screen). The target is 2 ms; the ideas below list where the rest could come from.
+2560x1440, RTX 3060 Ti, stress scene, algae off: **~5.7 ms per frame**, of which the water system is ~3.7 ms (water shader 1.64, underwater light volume ~1.0 averaged at 768x576 slices / 448x336 grid (the finer slices remove the grid crosshatch in clean water; 512x384 saves ~0.5 ms), mirror 0.33, sim 0.43, refraction pass 0.28). Knobs in the View folder: "underwater light every N frames" (2), "refraction pass resolution" (0.5 x screen). The target is 2 ms; the ideas below list where the rest could come from.
 
 Follow-up noted: the underwater caustic pattern already fades where silt is stirred up (the unscattered share uses the local turbidity), but its forward-scatter blur width is pool-wide; feeding local silt into it would soften the pattern under a plume too.
 
