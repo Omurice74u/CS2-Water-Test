@@ -1053,15 +1053,36 @@ async function main() {
   // as a pressure source that follows the pointer, stepped through every
   // position in between, so the wake is continuous. Release: the leg lifts
   // out and the water springs back.
-  // Input history: the last 2 minutes of wading, as world positions with
-  // times, so a session can be replayed exactly (scripts/sequence.mjs --replay).
-  // H copies it (with the camera and every changed setting) to the clipboard.
+  // Input history: the last 2 minutes of wading (world positions with
+  // times), camera moves and setting changes, so a session can be replayed
+  // exactly (scripts/sequence.mjs, REPLAY=). H saves it as a file.
+  //   [t, 'd' | 'm', x, z]   leg planted / moved      [t, 'u']  lifted
+  //   [t, 'c', ex, ey, ez, ax, ay, az]  camera (eye, aim): 10 Hz while it
+  //     moves, and every 2 s regardless, so a window always starts with one
+  //   [t, 's', property, value, name, previous]  a setting changed (name
+  //     tells apart controllers sharing a property, e.g. 'value')
   const inputLog = [];
-  const logInput = (k, p) => {
-    const t = performance.now() / 1000;
-    inputLog.push(p ? [+(t.toFixed(3)), k, +p.x.toFixed(3), +p.z.toFixed(3)] : [+(t.toFixed(3)), k]);
-    while (inputLog.length && t - inputLog[0][0] > 120) inputLog.shift();
+  const pushLog = (e) => {
+    inputLog.push(e);
+    while (inputLog.length && e[0] - inputLog[0][0] > 120) inputLog.shift();
   };
+  const logInput = (k, p) => {
+    const t = +(performance.now() / 1000).toFixed(3);
+    pushLog(p ? [t, k, +p.x.toFixed(3), +p.z.toFixed(3)] : [t, k]);
+  };
+  let lastCamLog = -1;
+  const lastEye = new THREE.Vector3(1e9, 0, 0);
+  const lastAim = new THREE.Vector3(1e9, 0, 0);
+  function logCamera() {
+    const t = performance.now() / 1000;
+    const moved = camera.position.distanceTo(lastEye) > 0.002 || controls.target.distanceTo(lastAim) > 0.002;
+    if (!((moved && t - lastCamLog >= 0.1) || t - lastCamLog >= 2)) return;
+    lastCamLog = t;
+    lastEye.copy(camera.position);
+    lastAim.copy(controls.target);
+    const r = (v) => +v.toFixed(3);
+    pushLog([+t.toFixed(3), 'c', r(lastEye.x), r(lastEye.y), r(lastEye.z), r(lastAim.x), r(lastAim.y), r(lastAim.z)]);
+  }
   function plant(p) {
     if (p) sim.addImpulse(p.x, p.z, params.impactRadius, params.impactMomentum);
     wadeTo(p);
@@ -1122,8 +1143,20 @@ async function main() {
     const tick = () => {
       const now = performance.now() / 1000 - start;
       while (i < events.length && events[i][0] - t0 <= now) {
-        const [, k, x, z] = events[i++];
-        const p = x === undefined ? null : new THREE.Vector3(x, 0, z);
+        const ev = events[i++];
+        const k = ev[1];
+        if (k === 'c') {
+          camera.position.set(ev[2], ev[3], ev[4]);
+          controls.target.set(ev[5], ev[6], ev[7]);
+          controls.update();
+          continue;
+        }
+        if (k === 's') {
+          const c = allControllers().find((cc) => cc.property === ev[2] && (ev[4] === undefined || cc._name === ev[4]));
+          if (c) c.setValue(ev[3]);
+          continue;
+        }
+        const p = ev[2] === undefined ? null : new THREE.Vector3(ev[2], 0, ev[3]);
         if (k === 'd') plant(p); else if (k === 'm') wadeTo(p); else wadeTo(null);
       }
       if (i < events.length) requestAnimationFrame(tick); else done();
@@ -1387,6 +1420,17 @@ async function main() {
       c.domElement.appendChild(b);
     }
     gui.add({ resetAll: () => guis.forEach((g) => g.reset()) }, 'resetAll').name('↺ Reset all settings');
+    // Every setting change goes into the session log (with the value before
+    // it, so a replay can start from the settings the window started with).
+    const prevVal = new Map(allControllers().map((c) => [c, c.getValue()]));
+    for (const g of guis) {
+      g.onChange(({ controller, property, value }) => {
+        if (typeof value === 'function' || typeof value === 'object') return;
+        const prev = prevVal.get(controller);
+        prevVal.set(controller, value);
+        pushLog([+(performance.now() / 1000).toFixed(3), 's', property, value, controller._name, prev]);
+      });
+    }
     // Put it first.
     const all = gui.children[gui.children.length - 1];
     gui.$children.prepend(all.domElement);
@@ -1401,21 +1445,35 @@ async function main() {
     if (e.key === '`') { telemetry.toggle(); return; }
     if (e.key === 'h' || e.key === 'H') {
       const f = (v) => v.toArray().map((x) => +x.toFixed(3));
+      // Settings as they were when the window starts: the current ones, with
+      // anything changed inside the window put back to its value before the
+      // first change (the 's' events then replay the changes).
       const changed = {};
       for (const c of allControllers()) {
         const v = c.getValue();
         if (typeof v !== 'function' && typeof v !== 'object' && v !== c.initialValue) changed[c.property] = v;
       }
+      const seen = new Set();
+      for (const e of inputLog) {
+        if (e[1] !== 's' || seen.has(e[2])) continue;
+        seen.add(e[2]);
+        if (e[5] !== undefined) changed[e[2]] = e[5];
+      }
       // Moves thinned to 60 per second (a 165 Hz mouse makes a paste too long
-      // to send); presses and releases always kept.
+      // to send); everything else kept.
       const events = [];
       let lastMove = -1;
       for (const e of inputLog) {
         if (e[1] === 'm' && e[0] - lastMove < 1 / 60) continue;
         if (e[1] === 'm') lastMove = e[0];
-        events.push(e.length > 2 ? [e[0], e[1], +e[2].toFixed(2), +e[3].toFixed(2)] : e);
+        events.push((e[1] === 'd' || e[1] === 'm') ? [e[0], e[1], +e[2].toFixed(2), +e[3].toFixed(2)] : e);
       }
-      const rec = { eye: f(camera.position), aim: f(controls.target), settings: changed, events, telemetry: telemetry.log };
+      // The camera at the window's start (its first camera event), so the
+      // replay opens where the session did.
+      const firstCam = events.find((e) => e[1] === 'c');
+      const eye = firstCam ? firstCam.slice(2, 5) : f(camera.position);
+      const aim = firstCam ? firstCam.slice(5, 8) : f(controls.target);
+      const rec = { eye, aim, endEye: f(camera.position), endAim: f(controls.target), settings: changed, events, telemetry: telemetry.log };
       const json = JSON.stringify(rec);
       const name = `water-session-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.json`;
       console.log(`[input] ${events.length} events over ${events.length ? (events[events.length - 1][0] - events[0][0]).toFixed(1) : 0} s -> ${name}`);
@@ -1801,6 +1859,7 @@ async function main() {
       );
     }
 
+    logCamera();
     prof.mark('sim');
     // Sleep tier: off screen (the pool and its reflections can't be seen),
     // the sim stops; it catches up by damping when it comes back.
