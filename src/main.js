@@ -1619,6 +1619,10 @@ async function main() {
   const debugView = params.view >= 1 && params.view <= 3;
   if (debugView) {
     // Raw buffer views: straight to the canvas, no tonemapping or bloom.
+    // (The sim and underwater-light passes leave their own target bound;
+    // without resetting it these views drew off screen: a blank canvas.)
+    water.visible = true;
+    renderer.setRenderTarget(null);
     renderer.render(scene, camera);
   } else {
     // The water's two views of the scene, both without the water: below
