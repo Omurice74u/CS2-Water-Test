@@ -16,7 +16,8 @@ precision highp float;
 precision highp int;
 
 uniform sampler2D uCoords;      // previous step
-uniform sampler2D uTransport;   // RG surface velocity (m/s), this step
+uniform sampler2D uTransport;   // B film concentration
+uniform sampler2D uClutter;     // BA surface drift smoothed over ~1 s and 31 cm, wind included (clutter.frag.glsl)
 uniform sampler2D uEddyPsi;     // R stirring stream function at cell corners
 uniform sampler2D uForcing;     // G water mask
 uniform ivec2 uSize;
@@ -44,11 +45,15 @@ void main() {
   // stirring (v = (dpsi/dz, -dpsi/dx) from the four corners).
   float p00 = eddyPsi(c), p10 = eddyPsi(c + ivec2(1, 0)), p01 = eddyPsi(c + ivec2(0, 1)), p11 = eddyPsi(c + ivec2(1, 1));
   vec2 stir = vec2((p01 + p11) - (p00 + p10), -((p10 + p11) - (p00 + p01))) / (2.0 * uTexelM);
-  // The wind's share reduced for a dense mat, as the scum itself moves
-  // (transport.frag.glsl filmMobility).
+  // The net drift, not the instantaneous surface velocity: that includes
+  // every wave's to-and-fro orbital motion, and carried by it the scum's
+  // texture wobbled back and forth with each wave like jelly (and torn
+  // edges flickered as the grain slid under them). Real scum rides a wave
+  // by millimetres with no net travel. The wind's share reduced for a dense
+  // mat, as the scum itself moves (transport.frag.glsl filmMobility).
   float g = texelFetch(uTransport, c, 0).b;
   float mob = mix(1.0, uFilmGrip, smoothstep(0.3, 0.9, g));
-  vec2 v = texelFetch(uTransport, c, 0).rg + uWindDrift * mob + stir;
+  vec2 v = texelFetch(uClutter, c, 0).ba - uWindDrift * (1.0 - mob) + stir;
   vec2 from = uv - v * uDt / uPoolSize;
   vec4 prev = texture(uCoords, from);
   vec4 o = prev;

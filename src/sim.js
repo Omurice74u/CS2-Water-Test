@@ -384,6 +384,7 @@ export class WaveSim {
       uniforms: {
         uCoords: { value: null },
         uTransport: { value: null },
+        uClutter: { value: null },
         uEddyPsi: this.eddyU,
         uForcing: { value: this.forcing.texture },
         uSize: { value: size },
@@ -1065,6 +1066,7 @@ export class WaveSim {
       const cu2 = this.coordMat.uniforms;
       cu2.uCoords.value = this.coordRead.texture;
       cu2.uTransport.value = this.transportRead.texture;
+      cu2.uClutter.value = this.clutterRead.texture;
       cu2.uDt.value = this.fixedDt;
       const wa = THREE.MathUtils.degToRad(p.windAngle);
       cu2.uWindDrift.value.set(Math.cos(wa), Math.sin(wa)).multiplyScalar(p.windDrift * p.windSpeed);
