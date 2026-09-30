@@ -277,17 +277,42 @@ void main() {
   vec2 chopXZ = vWorld.xz + wsRide(g);
   vec2 chopSlope = vec2(0.0);
   vec2 p = chopXZ * uChopScale;
-  if (uChopMode != 0 && (uCostOff & 2) == 0) {
-    vec2 c = uChopMode == 1 ? chopDemo(p) : chopCS2(p, V);
-    chopSlope = normalize(vec3(c * uChop * chopF, 1.0)).xy * 0.5;
-  }
   // The light-bending surface (water_surface): the same one the stone's
   // caustics and underwater shadows trace through. Two mips above what this
   // pixel needs, so fine detail doesn't shred edges seen through the water.
   float footprint = max(length(dFdx(p)), length(dFdy(p))) * 512.0;
   float lodRefr = max(log2(max(footprint, 1e-4)), 0.0) + 2.0;
-  vec2 chopCoarse = (uCostOff & 4) != 0 ? vec2(0.0)
-    : wsChopXZ(uWaterN, chopXZ, uTime, uChopMode, uChopScale, uChopSpeed, uChop * chopF, uCs2Phase, lodRefr, uWindAng);
+  vec2 chopCoarse = vec2(0.0);
+  if (uChopMode == 2 && (uCostOff & 6) == 0) {
+    // CS2 chop, both surfaces from one set of reads. Per octave, one read at
+    // the light-bending mip gives that octave's coarse normal (.xy, as
+    // wsChopXZ) and the height the sharp tap is parallax-offset by (.a: a
+    // blurred height only moves the tap more smoothly); then one sharp read
+    // for the shading normal. 3 + 3 reads instead of 3 + 3 + 2, and the
+    // three height reads are coarse mips instead of anisotropic full-res.
+    vec2 parallax = -V.xz / max(-V.y, 0.1);
+    vec2 nS = vec2(0.0);
+    vec2 nC = vec2(0.0);
+    float sc = 1.0;
+    for (int i = 0; i < 3; i++) {
+      float ang = wsOctaveAngle(i, uWindAng);
+      vec2 uv = vec2(cos(ang), sin(ang)) * (uTime * uChopSpeed) * 0.5 * inversesqrt(sc) + p / sc;
+      vec4 coarse = textureLod(uWaterN, uv, lodRefr - log2(sc));
+      if (i < 2) nC += (coarse.xy * 2.0 - 1.0) / float(i + 1);
+      vec3 t2 = texture(uWaterN, uv + parallax * (coarse.a - 0.5) * uCs2Displace / sc).xyz * 2.0 - 1.0;
+      nS += t2.xy / float(i + 1);
+      sc *= uCs2Phase;
+    }
+    chopSlope = normalize(vec3(nS * uChop * chopF, 1.0)).xy * 0.5;
+    chopCoarse = normalize(vec3(nC * uChop * chopF, 1.0)).xy * 0.5;
+  } else {
+    if (uChopMode != 0 && (uCostOff & 2) == 0) {
+      vec2 c = uChopMode == 1 ? chopDemo(p) : chopCS2(p, V);
+      chopSlope = normalize(vec3(c * uChop * chopF, 1.0)).xy * 0.5;
+    }
+    chopCoarse = (uCostOff & 4) != 0 ? vec2(0.0)
+      : wsChopXZ(uWaterN, chopXZ, uTime, uChopMode, uChopScale, uChopSpeed, uChop * chopF, uCs2Phase, lodRefr, uWindAng);
+  }
   vec3 n = normalize(vec3(rip.x + chopSlope.x, 1.0, rip.z + chopSlope.y));
   vec3 nRefr = normalize(vec3(rip.x + chopCoarse.x, 1.0, rip.z + chopCoarse.y));
 
