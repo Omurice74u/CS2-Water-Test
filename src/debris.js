@@ -34,8 +34,10 @@ const LEAF_GLSL = /* glsl */ `
   // Leaf shape at the quad's local coords q (-0.5..0.5). Returns how far inside
   // the blade (0 at the edge, 1 at the middle, < 0 outside). kind: 0 maple,
   // 1 ovate, 2 heart; bc: blade coords (maple: radius, angle; others: 0 base
-  // .. 1 tip, across); stem: 1 on the stem.
-  float dLeaf(vec2 q, float s, out float kind, out vec2 bc, out float stem) {
+  // .. 1 tip, across); stem: x how far inside the stem across it (half
+  // width 0.012 minus the distance to its line), y how far along it;
+  // edge: distance inside the outline (continuous, for edge antialiasing).
+  float dLeaf(vec2 q, float s, out float kind, out vec2 bc, out vec2 stem, out float edge) {
     float X = q.x * 1.35;
     float Y = q.y;
     const float XB = -0.35;
@@ -44,7 +46,7 @@ const LEAF_GLSL = /* glsl */ `
     kind = k < 0.4 ? 0.0 : k < 0.75 ? 1.0 : 2.0;
     float xs = kind == 0.0 ? -0.2 : XB + 0.02;
     float yc = Y + 0.03 * (X - xs) * (X - xs) * sign(fract(s * 3.1) - 0.5);
-    stem = (X < xs && X > -0.66 && abs(yc) < 0.012) ? 1.0 : 0.0;
+    stem = vec2(0.012 - abs(yc), min(xs - X, X + 0.66));
     if (kind == 0.0) {
       // Maple: five pointed lobes around a centre near the base, toothed.
       vec2 d = vec2(X + 0.05, Y);
@@ -56,18 +58,21 @@ const LEAF_GLSL = /* glsl */ `
       R *= mix(0.5, 1.0, smoothstep(3.1, 2.5, abs(th)));
       R *= 1.0 - 0.07 * lobe * abs(sin(th * 20.0 + s * 40.0));
       bc = vec2(r / 0.5, th);
+      edge = R - r;
       return (R - r) / R;
     }
     float b = (X - XB) / (XT - XB);
     bc = vec2(b, Y);
-    if (b <= 0.0 || b >= 1.0) return -1.0;
+    float bb = clamp(b, 0.0, 1.0);
     float w;
     if (kind == 1.0) {
-      w = 0.33 * pow(sin(3.14159 * pow(b, 0.75)), 0.9);
-      w *= 1.0 - 0.08 * abs(sin(b * 48.0));
+      w = 0.33 * pow(max(sin(3.14159 * pow(bb, 0.75)), 0.0), 0.9);
+      w *= 1.0 - 0.08 * abs(sin(bb * 48.0));
     } else {
-      w = 0.44 * sin(3.14159 * pow(b, 0.55)) * (1.0 - 0.55 * smoothstep(0.7, 1.0, b));
+      w = 0.44 * max(sin(3.14159 * pow(bb, 0.55)), 0.0) * (1.0 - 0.55 * smoothstep(0.7, 1.0, bb));
     }
+    edge = min(w - abs(Y), min(X - XB, XT - X));
+    if (b <= 0.0 || b >= 1.0) return -1.0;
     return (w - abs(Y)) / max(w, 1e-3);
   }
   float dHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -231,13 +236,26 @@ const drawFrag = /* glsl */ `
     bool leaf = dIsLeaf(vSeed);
     vec2 q = vLocal;   // -0.5..0.5
     vec3 albedo;
+    float cov = 1.0;
     float wet = 0.0;
     vec2 crinkle = vec2(0.0);
     if (leaf) {
-      float kind, stem;
-      vec2 bc;
-      float inside = dLeaf(q, vSeed, kind, bc, stem);
-      if (inside < 0.0 && stem < 0.5) discard;
+      float kind, edge;
+      vec2 bc, stem;
+      float inside = dLeaf(q, vSeed, kind, bc, stem, edge);
+      // Edge coverage from the distance over its screen-space rate, turned
+      // into MSAA coverage (alpha to coverage): smooth outlines, no sorting.
+      float bladeCov = clamp(edge / max(fwidth(edge), 1e-5) + 0.5, 0.0, 1.0);
+      // The stem is thinner than a pixel from a few metres: drawn at least a
+      // pixel wide, with its coverage scaled by how much thinner it really
+      // is, so it stays a faint continuous line instead of breaking into dots.
+      float fwA = max(fwidth(stem.x), 1e-5);
+      float halfW = max(0.012, 0.5 * fwA);
+      float stemCov = clamp((halfW - (0.012 - stem.x)) / fwA + 0.5, 0.0, 1.0) * (0.012 / halfW)
+                    * clamp(stem.y / max(fwidth(stem.y), 1e-5) + 0.5, 0.0, 1.0);
+      cov = max(bladeCov, stemCov);
+      if (cov <= 0.0) discard;
+      bool onStem = stemCov > bladeCov;
       // Fallen and decaying: ochre, tan-orange, brown, bleached, yellow-green.
       float c = fract(vSeed * 29.3);
       bool pale = c >= 0.75 && c < 0.9;
@@ -257,21 +275,27 @@ const drawFrag = /* glsl */ `
         vein = y < 0.012 ? 1.0 : (fract(bc.x * 7.0 - y * 2.4) < 0.07 && inside > 0.1) ? 0.6 : 0.0;
       }
       albedo *= mix(1.0, pale ? 1.25 : 0.7, vein);
-      if (inside < 0.0) albedo = vec3(0.12, 0.07, 0.03);                      // stem
+      if (onStem) albedo = vec3(0.12, 0.07, 0.03);                             // stem
       // Where a water film sits (reference/Leaves): a floating leaf rides a
-      // little into the water, so ripples lap over its rim and wet a band
-      // along the edge, of uneven width; now and then a small pool in the
-      // blade. The rest dries matte.
-      float band = 0.12 + 0.18 * dNoise(nq * 4.0 + 1.3);
-      float rim = 1.0 - smoothstep(0.5 * band, band, inside);
-      float pool = 0.7 * smoothstep(0.72, 0.9, dNoise(nq * 3.0 + 5.3));
-      wet = max(rim, pool) * (0.5 + 0.5 * dNoise(nq * 20.0 + 2.9));
+      // little into the water, so ripples lap over its rim and wet a band a
+      // few mm wide along the edge, uneven; now and then a small pool in the
+      // blade. The rest dries matte. The film at the edge curves down into
+      // the meniscus, so little of it faces the sun's mirror direction: it
+      // mostly darkens the leaf there, with a faint sheen.
+      float band = 0.04 + 0.08 * dNoise(nq * 4.0 + 1.3);
+      float rim = 0.35 * (1.0 - smoothstep(0.5 * band, band, inside));
+      float pool = 0.4 * smoothstep(0.75, 0.9, dNoise(nq * 3.0 + 5.3));
+      float film = max(rim / 0.35, pool / 0.4);
+      wet = onStem ? 0.0 : max(rim, pool) * (0.5 + 0.5 * dNoise(nq * 20.0 + 2.9));
+      albedo *= 1.0 - 0.2 * film;                                             // wet darkening
       // The leaf's crinkle and vein relief, which breaks a glint on it into
       // streaks and sparkle (for the gloss only).
       crinkle = vec2(dNoise(nq * 16.0 + 0.5), dNoise(nq * 16.0 + 7.1)) - 0.5;
     } else {
       // Fleck: a rounded blob (husk, twig bit).
-      if (length(q * vec2(1.0, 1.4)) > 0.5) discard;
+      float e = 0.5 - length(q * vec2(1.0, 1.4));
+      cov = clamp(e / max(fwidth(e), 1e-5) + 0.5, 0.0, 1.0);
+      if (cov <= 0.0) discard;
       albedo = mix(vec3(0.06, 0.05, 0.03), vec3(0.16, 0.13, 0.08), hash(vSeed * 13.1));
     }
     vec3 L = normalize(uSunDir);
@@ -291,7 +315,7 @@ const drawFrag = /* glsl */ `
     float F = 0.02 + 0.98 * pow(1.0 - max(dot(H, -V), 0.0), 5.0);
     float spec = leaf ? wet * F * (n + 8.0) * 0.0398 * pow(max(dot(Ns, H), 0.0), n) : 0.0;
     vec3 col = albedo * 0.31830989 * (uSunColor * (ndl * vis) + uSkyIrr) + uSunColor * (spec * ndl * vis);
-    gl_FragColor = vec4(col, 1.0);
+    gl_FragColor = vec4(col, cov);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }`;
@@ -321,9 +345,9 @@ const maskFrag = /* glsl */ `
   void main() {
     vec2 q = vLocal;
     if (dIsLeaf(vSeed)) {
-      float kind, stem;
-      vec2 bc;
-      if (dLeaf(q, vSeed, kind, bc, stem) < 0.0) discard;
+      float kind, edge;
+      vec2 bc, stem;
+      if (dLeaf(q, vSeed, kind, bc, stem, edge) < 0.0) discard;
     } else if (length(q * vec2(1.0, 1.4)) > 0.5) discard;
     gl_FragColor = vec4(1.0);
   }`;
@@ -440,6 +464,7 @@ export function createDebris(renderer, { poolW, poolD, waterU, sim, posts, count
       uSunPcssOff: waterU.uSunPcssOff,
     },
     side: THREE.DoubleSide,
+    alphaToCoverage: true,
     polygonOffset: true,
     polygonOffsetFactor: -2,
     polygonOffsetUnits: -2,
