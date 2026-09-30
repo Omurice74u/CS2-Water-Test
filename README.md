@@ -92,11 +92,20 @@ three.js renders **single-pass forward**: every object is drawn once with all it
 - **Drop the under pass (now 0.28 ms at half resolution).** The main pass already draws everything below the water before the water. Copy its colour and depth at that point (as three's transmission pass does) and refract from the copy. Costs: no guard band past the screen edge (refraction stretches at the edges), and objects above the water are in the copy (the trace's depth test keeps them out). The mirror pass can't be removed this way: a reflection needs a view the camera never has.
 - **For the Unity port (deferred):** the stone lighting injected here into a forward shader (wet darkening, biofilm, meniscus, contact shading, underwater caustics, reflected light) can move into the deferred lighting pass, marking "wet stone" in a spare G-buffer channel and packing wetness/water level into unused channels, so every wall, floor and pillar gets it in one pass regardless of light count (the approach Tim Soret used for vegetation in *The Last Night*). The water surface stays forward (transparent); a fully covering algae film or foam could be an opaque deferred layer.
 
-## Pushing to GitHub later
+## Pushing to GitHub
+
+Suggested repo name `water-testbed`. Description (the line GitHub shows under the name):
+
+> Standalone three.js testbed for physically based real-time water: turbid, near-still pools and flooded interiors, with a wave solver, caustics, refraction, reflection, silt, foam and floating debris.
+
+Topics: `threejs` `webgl` `water` `water-rendering` `caustics` `real-time-rendering` `graphics`
+
+Create an empty private repo (no README, .gitignore or licence), then:
 
 ```
-git remote add origin https://github.com/<you>/<repo>.git
+git remote add origin https://github.com/<you>/water-testbed.git
 git push -u origin main
+git tag v0.1-handoff && git push --tags
 ```
 
 `captures/` and `reference/` are ignored: captures are regenerable, and the reference photos are licensed (Unsplash / Unsplash+) and must not be redistributed.

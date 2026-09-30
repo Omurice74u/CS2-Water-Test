@@ -1,5 +1,6 @@
 {
-  "name": "cs2-water-test",
+  "name": "water-testbed",
+  "description": "Standalone three.js testbed for physically based real-time water: turbid, near-still pools and flooded interiors",
   "private": true,
   "version": "0.1.0",
   "type": "module",
