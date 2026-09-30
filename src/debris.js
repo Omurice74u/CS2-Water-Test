@@ -124,15 +124,21 @@ const stepFrag = /* glsl */ `
                 - (flowAt(x + vec2(0.0, e)).x - flowAt(x - vec2(0.0, e)).x)) / (2.0 * e);
     float heading = p.z + 0.5 * curl * uDt;
 
-    // A wading leg pushes it aside.
+    // A wading leg pushes it aside: out of the leg as it plants (its radius
+    // grows with its presence), eased over ~0.1 s and no faster than 1.5 m/s,
+    // so a leaf stepped on slides off instead of jumping. The leg's own flow
+    // (the transport above) carries it the rest of the way.
     for (int i = 0; i < 4; i++) {
       vec4 l = uLegs[i];
       if (l.w <= 0.0) continue;
       vec2 lp = l.xy - 0.5 * uPoolSize;
       vec2 d = x - lp;
-      float r = l.z + rad;
+      float r = l.z * l.w + 0.35 * dSize(p.w);
       float dl = length(d);
-      if (dl < r) x = lp + (dl > 1e-4 ? d / dl : vec2(1.0, 0.0)) * r;
+      if (dl < r) {
+        float push = min((r - dl) * min(uDt / 0.1, 1.0), 1.5 * uDt);
+        x += (dl > 1e-4 ? d / dl : vec2(cos(p.w * 40.0), sin(p.w * 40.0))) * push;
+      }
     }
     // Posts: out to the nearest face (square posts, rotated).
     for (int i = 0; i < 8; i++) {
@@ -329,15 +335,24 @@ export function createDebris(renderer, { poolW, poolD, waterU, sim, posts, count
   // start inside a post out.
   function seed(n) {
     const data = new Float32Array(SIDE * SIDE * 4);
-    const drifts = Array.from({ length: 12 }, () => [(Math.random() - 0.5) * poolW * 0.9, (Math.random() - 0.5) * poolD * 0.9]);
-    const gauss = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random());
+    // A fixed seed (mulberry32), so every load lays the leaves out the same
+    // and a recorded session replays against the leaves it was recorded on.
+    let st = 0x9e3779b9;
+    const rand = () => {
+      st = (st + 0x6d2b79f5) | 0;
+      let t = Math.imul(st ^ (st >>> 15), 1 | st);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    const drifts = Array.from({ length: 12 }, () => [(rand() - 0.5) * poolW * 0.9, (rand() - 0.5) * poolD * 0.9]);
+    const gauss = () => Math.sqrt(-2 * Math.log(1 - rand())) * Math.cos(2 * Math.PI * rand());
     for (let i = 0; i < SIDE * SIDE; i++) {
       const d = drifts[i % drifts.length];
-      const inDrift = Math.random() < 0.75;
-      data[i * 4] = inDrift ? THREE.MathUtils.clamp(d[0] + 0.2 * gauss(), -poolW * 0.48, poolW * 0.48) : (Math.random() - 0.5) * poolW * 0.97;
-      data[i * 4 + 1] = inDrift ? THREE.MathUtils.clamp(d[1] + 0.2 * gauss(), -poolD * 0.48, poolD * 0.48) : (Math.random() - 0.5) * poolD * 0.97;
-      data[i * 4 + 2] = Math.random() * Math.PI * 2;
-      data[i * 4 + 3] = Math.random();
+      const inDrift = rand() < 0.75;
+      data[i * 4] = inDrift ? THREE.MathUtils.clamp(d[0] + 0.2 * gauss(), -poolW * 0.48, poolW * 0.48) : (rand() - 0.5) * poolW * 0.97;
+      data[i * 4 + 1] = inDrift ? THREE.MathUtils.clamp(d[1] + 0.2 * gauss(), -poolD * 0.48, poolD * 0.48) : (rand() - 0.5) * poolD * 0.97;
+      data[i * 4 + 2] = rand() * Math.PI * 2;
+      data[i * 4 + 3] = rand();
     }
     const tex = new THREE.DataTexture(data, SIDE, SIDE, THREE.RGBAFormat, THREE.FloatType);
     tex.needsUpdate = true;
@@ -459,6 +474,13 @@ export function createDebris(renderer, { poolW, poolD, waterU, sim, posts, count
     renderer.setRenderTarget(prev);
   }
 
+  // Particle state read back (x, z, heading, seed per particle), for tests.
+  function read_() {
+    const out = new Float32Array(SIDE * SIDE * 4);
+    renderer.readRenderTargetPixels(read, 0, 0, SIDE, SIDE, out);
+    return out;
+  }
+
   seed(count);
-  return { mesh, update, seed, setCount, mask: maskRT.texture };
+  return { mesh, update, seed, setCount, read: read_, mask: maskRT.texture };
 }
