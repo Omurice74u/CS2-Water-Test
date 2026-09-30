@@ -143,6 +143,18 @@ float wfFilm(vec2 xz, float c, vec2 flow, out vec2 slope, out float depth, out f
   float w = mix(1.0, 0.25 + 1.5 * dens, mix(0.55, 0.9, open));
   w = (w + 0.6 * flake) * (1.0 - mix(0.5, 0.9, open) * seam);
   w *= mix(0.85, 1.15, clamp(d, 0.0, 1.0));
+  // Tearing (reference/cs2 algea: the crisp hole a wading leg leaves): a
+  // scum mat holds together, so stretched thin it doesn't thin evenly but
+  // parts into open water with a sharp edge, and what was pushed aside piles
+  // up a little at the rim. Below ~15% of a full cover it's open; the edge
+  // follows the scum's own grain (not the smooth contour of c) and is
+  // antialiased over a pixel.
+  float tear = c + 0.12 * (dens - 0.5) + 0.06 * (clamp(d, 0.0, 1.0) - 0.5) - 0.2 * seam * open;
+  const float C_TEAR = 0.15;
+  float te = max(fwidth(tear), 0.004);
+  float cover = smoothstep(C_TEAR - te, C_TEAR + te, tear);
+  float rim = exp(-pow((tear - C_TEAR - 0.04) / 0.035, 2.0));
+  w *= cover * (1.0 + 0.5 * rim);
   wfFlake = flake;
   depth = d;
   return w;
