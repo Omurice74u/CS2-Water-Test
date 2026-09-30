@@ -673,21 +673,26 @@ void main() {
     vec3 nBase = normalize(mix(n, rip, filmC));
     vec3 nf = normalize(vec3(nBase.x - filmSlope.x, nBase.y, nBase.z - filmSlope.y));
     float ndl = max(dot(nf, L), 0.0);
-    // Colour (references, Algea/): thin film and the crevices between clumps
-    // are dark olive (little algae over dark water, and shaded); thick clump
-    // crowns are lime to chartreuse. Pressed mats are a little darker.
-    float thick = clamp(0.35 * filmDepth + 0.65 * filmGrain, 0.0, 1.0);
-    // Hue and tone vary across the mat (references): yellow-lime to emerald
-    // over ~1 m, older olive-brown patches over ~15 cm, clump-to-clump
-    // brightness.
-    const vec3 LIME = vec3(0.26, 0.31, 0.04);
-    const vec3 EMERALD = vec3(0.10, 0.19, 0.05);
-    const vec3 OLIVE = vec3(0.13, 0.12, 0.04);
-    vec3 crown = mix(LIME, EMERALD, smoothstep(0.25, 0.75, wfTint.x));
-    crown = mix(crown, OLIVE, 0.75 * smoothstep(0.6, 0.9, wfTint.y));
-    crown *= mix(0.78, 1.15, wfTint.z);
-    vec3 albedo = mix(uFilmAlbedo * vec3(0.45, 0.5, 0.45), crown, thick)
-                * mix(1.0, 0.8, clamp(tr.b - 1.0, 0.0, 1.0));
+    // Colour (references, Algea/: liz-harrell, micah-young): one pigment,
+    // chlorophyll, which absorbs red and blue, so a bloom has one hue and
+    // varies in density. As a Kubelka-Munk layer of optical thickness SX over
+    // the water: its reflectance over black R0 and transmittance T tend to
+    // the pigment's own R_inf (dense scum: chartreuse, ~15/22/2.5% linear)
+    // as it thickens, and a thin film shows the water through it, twice
+    // crossed (green-tinted water). Older, decaying patches shift slightly
+    // toward yellow-brown; pressed mats a little darker.
+    const vec3 R_INF = vec3(0.15, 0.22, 0.025);
+    const vec3 R_OLD = vec3(0.15, 0.16, 0.035);
+    vec3 rInf = mix(R_INF, R_OLD, 0.5 * smoothstep(0.6, 0.9, wfTint.y)) * mix(0.9, 1.08, wfTint.z)
+              * mix(1.0, 0.85, clamp(tr.b - 1.0, 0.0, 1.0));
+    float SX = filmC * mix(0.6, 1.6, filmGrain) * 2.5;          // optical thickness
+    vec3 kOverS = (1.0 - rInf) * (1.0 - rInf) / (2.0 * rInf);
+    vec3 kmA = 1.0 + kOverS;
+    vec3 kmB = sqrt(kmA * kmA - 1.0);
+    vec3 bsx = min(kmB * SX, vec3(20.0));
+    vec3 den = kmA * sinh(bsx) + kmB * cosh(bsx);
+    vec3 albedo = sinh(bsx) / den;                              // R0, over black
+    vec3 filmT = kmB / den;                                     // transmittance
     // Self-shading: crevices see less sky and get less sun past their rims.
     float ao = 1.0 - 0.45 * wfCavity;
     vec3 eFilm = uSunColor * (ndl * sunVis * mix(1.0, 0.65, wfCavity)) + uSkyIrr * ao;
@@ -697,7 +702,7 @@ void main() {
     const float GLOSS = 150.0;
     float spec = (GLOSS + 2.0) * 0.15915494 * pow(max(dot(nf, hf), 0.0), GLOSS)
                * wsFresnel(dot(-V, hf)) / (4.0 * max(dot(nf, -V), 0.1)) * (0.3 + 0.7 * filmGrain);
-    vec3 filmCol = albedo * 0.31830989 * eFilm + uSunColor * (sunVis * ndl * spec);
+    vec3 filmCol = albedo * 0.31830989 * eFilm + uSunColor * (sunVis * ndl * spec) + filmT * filmT * col;
     col = mix(col, filmCol, film);
   }
 
