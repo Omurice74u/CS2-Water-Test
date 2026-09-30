@@ -91,6 +91,14 @@ const LOOKS = {
   // is gone and only the sky's reflection is left. Visibility a few cm.
   Mud: { secchi: 0.05, backscatter: 0.03, chop: 0.42, organics: 0, attenShape: [0.95, 1.0, 1.25], scatterShare: 0.9,
     scum: 0, oil: 0, debris: 400, sim: { siltStir: 400, siltPuff: 150 } },
+  // Mud retuned for iron oxides (hematite, goethite), which absorb green
+  // much more than red: fitted to the elephant clip's sunlit water (red ~3x
+  // green, linear) and its churn (green ~0.7x red); bb/b 0.05, the high end
+  // for mineral particles (the clip's water is nearly as bright as the wet
+  // bank). Sends back ~8% red, 2.9% green, 0.9% blue: orange; foam and
+  // splashes orange-brown. Kept beside Mud for comparison.
+  'Iron mud': { secchi: 0.05, backscatter: 0.05, chop: 0.42, organics: 0, attenShape: [0.9, 1.0, 1.3], scatterShare: 0.86,
+    scum: 0, oil: 0, debris: 400, sim: { siltStir: 400, siltPuff: 150 } },
   Clean: { secchi: 12, backscatter: 0.01, chop: 0.15, organics: 0, attenShape: [3.0, 1.0, 0.75], scatterShare: 0.4,
     scum: 0, oil: 0, debris: 0, sim: { siltStir: 0, siltPuff: 0 } },   // a clean floor has no loose sediment
 };
@@ -1119,17 +1127,19 @@ async function main() {
   {
     const style = document.createElement('style');
     style.textContent = `.lil-gui .rc-row { display: flex; flex-wrap: wrap; gap: 3px; padding: 3px var(--padding, 4px) 3px 8px; }
-      .lil-gui .rc-row button { flex: 1 1 28%; min-width: 0; height: var(--widget-height, 20px); border: none; border-radius: var(--widget-border-radius, 2px);
+      .lil-gui .rc-row button { flex: 1 1 var(--rc-basis, 28%); min-width: 0; height: var(--widget-height, 20px); border: none; border-radius: var(--widget-border-radius, 2px);
         background: var(--widget-color); color: var(--text-color); font: inherit; cursor: pointer; padding: 0 2px; }
       .lil-gui .rc-row button:hover { background: var(--hover-color); }
       .lil-gui .rc-row button.on { background: var(--number-color, #2cc9ff); color: #111; }`;
     document.head.appendChild(style);
   }
-  function buttonRow(folder, obj, prop, options, labels = options, onChange = null) {
+  // perRow: buttons per line (they wrap onto further lines).
+  function buttonRow(folder, obj, prop, options, labels = options, onChange = null, perRow = 3) {
     const c = folder.add(obj, prop, options).hide();
     if (onChange) c.onChange(onChange);
     const row = document.createElement('div');
     row.className = 'rc-row';
+    row.style.setProperty('--rc-basis', `${Math.floor(100 / perRow) - 6}%`);
     const buttons = options.map((opt, i) => {
       const b = document.createElement('button');
       b.textContent = labels[i];
@@ -1154,7 +1164,7 @@ async function main() {
     sim.seedOil(params.oil, false);   // and clears the silt stirred up in the last look
     debris.seed(params.debris);
     refreshControllers();
-  });
+  }, 2);
 
   const fClutter = gui.addFolder('Surface clutter');
   const fLeaves = fClutter.addFolder('Leaves & flecks');
