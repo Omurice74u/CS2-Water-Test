@@ -1224,7 +1224,7 @@ async function main() {
   const fOil = fClutter.addFolder('Oil sheen');
   fOil.add(params, 'oil', 0, 1000, 10).name('thickness (nm, reseeds)').onChange((v) => sim.seedOil(v));
   const fFilm = fClutter.addFolder('Algae film (WIP)');
-  fFilm.add(params, 'scum', 0, 1, 0.05).name('amount (reseeds)').onChange((v) => sim.seedFilm(v));
+  fFilm.add(params, 'scum', 0, 1, 0.05).name('coverage (reseeds)').onChange((v) => sim.seedFilm(v));
   fFilm.add(sim.params, 'filmSpread', 0, 0.01, 0.0005).name('spreading (m2/s)');
   fFilm.add(sim.params, 'filmStiff', 0, 0.1, 0.005).name('stiffness (m2/s)');
   fFilm.add(sim.params, 'filmGrip', 0, 1, 0.05).name('wind grip on dense scum');

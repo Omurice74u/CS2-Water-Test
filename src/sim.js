@@ -1133,21 +1133,45 @@ export class WaveSim {
           uniform ivec2 uSize;
           uniform vec2 uPoolSize;
           uniform float uAmount;
+          uniform vec2 uWindDir;
           #include <water_noise>
           void main() {
             ivec2 c = ivec2(gl_FragCoord.xy);
             vec4 t = texelFetch(uTransport, c, 0);
             vec2 xz = ((vec2(c) + 0.5) / vec2(uSize) - 0.5) * uPoolSize;
-            float n = 0.5 + 0.35 * noise3(vec3(xz / 1.5, 3.1)) + 0.15 * noise3(vec3(xz / 0.6, 7.7));
-            // Laid down as a scum that has already been stirred (CS2's scum,
-            // shiva-mardahi): streaks ~35 cm apart (11 cells, so the grid
-            // resolves them), folded by warped noise, inside the patchiness.
+            // Laid down as a scum a breeze has been working on for a while
+            // (reference/cs2 algea, micah-young): irregular rafts and islands
+            // with open water between, gathered against the walls (most on the
+            // downwind side) and in the lee of posts. uAmount is the rafts'
+            // peak coverage; the swirling does the rest.
+            vec2 halfPool = 0.5 * uPoolSize;
+            // Rafts: a field at ~1.5 m, folded as if already stirred (a
+            // two-stage domain warp: its edges curl into tongues, peninsulas
+            // and tapering spits, like the user's swirled scum), with frayed
+            // edges and small islands broken off.
+            vec2 w1 = vec2(noise3(vec3(xz / 1.0, 1.3)), noise3(vec3(xz / 1.0, 8.9)));
+            vec2 p1 = xz + 0.9 * w1;
+            vec2 w2 = vec2(noise3(vec3(p1 / 0.45, 21.3)), noise3(vec3(p1 / 0.45, 27.9)));
+            vec2 p2 = p1 + 0.35 * w2;
+            float raft = noise3(vec3(p2 / 1.3, 3.1)) + 0.35 * noise3(vec3(p2 / 0.5, 7.7))
+                       + 0.18 * noise3(vec3(xz / 0.2, 5.5));
+            // The amount sets how much of the pool the rafts cover (0.7: about
+            // 60%; 1: nearly all, a few channels; 0.3: scattered islands).
+            float tRaft = 0.55 - 0.95 * uAmount;
+            float field = smoothstep(tRaft - 0.22, tRaft + 0.22, raft);
+            // Against the walls: within ~0.5 m of an edge, more on the downwind wall.
+            float edgeD = min(halfPool.x - abs(xz.x), halfPool.y - abs(xz.y));
+            vec2 wd = normalize(uWindDir);
+            float downwind = clamp(0.5 + 0.5 * dot(normalize(xz + 1e-4), wd), 0.0, 1.0);
+            float wall = (1.0 - smoothstep(0.1, 0.6, edgeD)) * mix(0.4, 1.0, downwind);
+            field = max(field, wall * smoothstep(-0.5, 0.2, raft));
+            // Stirred streaks inside the rafts (~35 cm apart, folded).
             vec2 perp = vec2(-0.33, 0.94);
             float warp = 1.6 * noise3(vec3(xz / 1.2, 1.3)) + 0.5 * noise3(vec3(xz / 0.45, 4.2));
             float bands = 0.5 + 0.5 * sin(dot(xz, perp) * 6.2831853 / 0.35 + 3.0 * warp);
             // The pool mask itself: the forcing pass may not have run yet.
             float water = texture(uMask, (vec2(c) + 0.5) / vec2(uSize)).r;
-            float g = water > 0.5 ? uAmount * clamp((0.2 + 1.6 * n) * mix(0.35, 1.3, bands), 0.0, 2.0) : 0.0;
+            float g = water > 0.5 ? (0.35 + 0.65 * uAmount) * field * mix(0.6, 1.15, bands) : 0.0;
             gl_FragColor = vec4(t.rg, g, t.a);
           }`,
         uniforms: {
@@ -1156,6 +1180,7 @@ export class WaveSim {
           uSize: { value: new THREE.Vector2(this.width, this.height) },
           uPoolSize: { value: this.poolSize },
           uAmount: { value: 0 },
+          uWindDir: this.forcingMat.uniforms.uWindDir,
         },
         depthTest: false,
         depthWrite: false,
