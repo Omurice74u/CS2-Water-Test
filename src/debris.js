@@ -347,17 +347,34 @@ const drawFrag = /* glsl */ `
   }`;
 
 // Coverage for the light into the water: the particles drawn from above into
-// a pool-sized mask (1 = covered).
+// a pool-sized mask (1 = covered), added up and capped at 1. The mask's
+// texels are ~1.6 cm and flecks 0.8-2 cm: drawn as their exact shape, a
+// drifting fleck covered a texel centre on some frames and not others, so
+// its shadow blinked. Flecks are drawn instead as a smooth blob at least 2.5
+// texels across whose total equals the fleck's real area (the shadow slides
+// smoothly and keeps its strength on average); leaves keep their outline,
+// antialiased.
 const maskVert = /* glsl */ `
   uniform sampler2D uParticles;
   uniform vec2 uPoolSize;
+  uniform vec2 uMaskTexel;         // m per mask texel
   attribute float aIndex;
   varying vec2 vLocal;
   varying float vSeed;
+  varying float vBlobGain;         // flecks: blob peak so its integral is the fleck's area
   ${LEAF_GLSL}
   void main() {
     vec4 p = texture2D(uParticles, (vec2(mod(aIndex, ${SIDE}.0), floor(aIndex / ${SIDE}.0)) + 0.5) / ${SIDE}.0);
-    vec2 local = position.xy * dExt(p.w);
+    vec2 ext = dExt(p.w);
+    vBlobGain = 0.0;
+    if (!dIsLeaf(p.w)) {
+      vec2 drawn = max(ext, vec2(2.5 * max(uMaskTexel.x, uMaskTexel.y)));
+      // Fleck area pi/5.6 ext.x ext.y; blob (1 - (2r)^2)^2 over the drawn
+      // quad integrates to pi/12 of its area.
+      vBlobGain = (12.0 / 5.6) * (ext.x * ext.y) / (drawn.x * drawn.y);
+      ext = drawn;
+    }
+    vec2 local = position.xy * ext;
     float cr = cos(p.z), sr = sin(p.z);
     vec2 xz = p.xy + vec2(local.x * cr - local.y * sr, local.x * sr + local.y * cr);
     vLocal = position.xy;
@@ -367,15 +384,22 @@ const maskVert = /* glsl */ `
 const maskFrag = /* glsl */ `
   varying vec2 vLocal;
   varying float vSeed;
+  varying float vBlobGain;
   ${LEAF_GLSL}
   void main() {
     vec2 q = vLocal;
+    float cov;
     if (dIsLeaf(vSeed)) {
       float kind, edge;
       vec2 bc, stem;
-      if (dLeaf(q, vSeed, kind, bc, stem, edge) < 0.0) discard;
-    } else if (length(q * vec2(1.0, 1.4)) > 0.5) discard;
-    gl_FragColor = vec4(1.0);
+      dLeaf(q, vSeed, kind, bc, stem, edge);
+      cov = clamp(edge / max(fwidth(edge), 1e-5) + 0.5, 0.0, 1.0);
+    } else {
+      float r2 = 4.0 * dot(q, q);
+      cov = vBlobGain * pow(max(1.0 - r2, 0.0), 2.0);
+    }
+    if (cov <= 0.0) discard;
+    gl_FragColor = vec4(cov);
   }`;
 
 export function createDebris(renderer, { poolW, poolD, waterU, sim, posts, count = 400 }) {
@@ -501,9 +525,18 @@ export function createDebris(renderer, { poolW, poolD, waterU, sim, posts, count
   const maskMat = new THREE.ShaderMaterial({
     vertexShader: maskVert,
     fragmentShader: maskFrag,
-    uniforms: { uParticles: drawMat.uniforms.uParticles, uPoolSize: { value: pool } },
+    uniforms: {
+      uParticles: drawMat.uniforms.uParticles,
+      uPoolSize: { value: pool },
+      uMaskTexel: { value: new THREE.Vector2(poolW / 512, poolD / 384) },
+    },
     depthTest: false,
     depthWrite: false,
+    // Coverage adds up; the 8-bit mask caps it at 1.
+    blending: THREE.CustomBlending,
+    blendEquation: THREE.AddEquation,
+    blendSrc: THREE.OneFactor,
+    blendDst: THREE.OneFactor,
     side: THREE.DoubleSide,
   });
   const maskMesh = new THREE.Mesh(geo, maskMat);
@@ -565,6 +598,13 @@ export function createDebris(renderer, { poolW, poolD, waterU, sim, posts, count
     return out;
   }
 
+  // The coverage mask read back (512 x 384 RGBA8), for tests.
+  function readMask() {
+    const out = new Uint8Array(512 * 384 * 4);
+    renderer.readRenderTargetPixels(maskRT, 0, 0, 512, 384, out);
+    return out;
+  }
+
   seed(count);
-  return { mesh, update, seed, setCount, read: read_, mask: maskRT.texture };
+  return { mesh, update, seed, setCount, read: read_, readMask, mask: maskRT.texture };
 }

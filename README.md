@@ -77,6 +77,7 @@ Performance (now ~5.8 ms frame, ~3.7 ms water system; target 2 ms):
 | `scripts/leafdrift.mjs "Test Sessions/<file>.json"` | Replays a session tracking every leaf; reports leaf speeds away from the legs and the longest glides (how far leaves coast once the leg has passed, and how straight: 1 = a puck's slide) |
 | `scripts/sheet.mjs <outPrefix> <cols> <thumbW> files...` | Contact sheets of any images, e.g. frames extracted from a reference video with ffmpeg |
 | `scripts/leafclip.mjs "Test Sessions/<file>.json"` | Replays a session and measures how often and how far leaf segments dip under the drawn water (clipping) |
+| `scripts/maskflicker.mjs` | Tracks drifting flecks and measures how steady each one's shadow is in the light mask frame to frame (blinking shows as vanish/appear events) |
 | `scripts/timeseries.mjs`, `scripts/zoom.mjs`, `scripts/sample.mjs` | Luminance over time, captures while the camera moves, pixel sampling |
 
 `Test Sessions/` holds recorded sessions that reproduced past bugs; replay them after sim changes.
