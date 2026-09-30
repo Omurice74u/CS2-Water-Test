@@ -211,7 +211,8 @@ float sunVisibility(vec3 wp) {
   if (c.x < 0.0 || c.x > 1.0 || c.y < 0.0 || c.y > 1.0 || c.z > 1.0) return 1.0;
   c.z += uShadowBias;
   // The sun's penumbra, widening with distance from the occluder (sun-pcss.glsl).
-  return sunPcss(uSunShadow, c, vec3(0.0, 1.0, 0.0), sunIGN(gl_FragCoord.xy) * 6.2831853);
+  // Light tap counts: the shadow on the water body is softened by the scattering under it.
+  return sunPcssN(uSunShadow, c, vec3(0.0, 1.0, 0.0), sunIGN(gl_FragCoord.xy) * 6.2831853, 4, 6);
 }
 
 // Parallax-corrected probe lookup against the courtyard's bounds, so wall
@@ -474,7 +475,9 @@ void main() {
   float mt = 0.0;
   float mdt = 0.03;
   bool reflTrace = uTraceMode != 2 && uTraceMode != 3 && !filmSolid;
-  for (int i = 0; i < 32; i++) {
+  // 20 steps growing 1.28x from 3 cm reach ~15 m: past the farthest thing in
+  // the courtyard (32 steps at 1.2x reached ~50 m for nothing).
+  for (int i = 0; i < 20; i++) {
     // Untraced (debug): no march; the lookup below is the flat mirror's, in
     // the reflected ray's direction.
     if (!reflTrace) break;
@@ -513,7 +516,7 @@ void main() {
     mLastD = mt;
     mLastW = cp.w;
     mtPrev = mt;
-    mdt *= 1.2;
+    mdt *= 1.28;
   }
   float mWeight = 1.0;
   if (!mHit) {

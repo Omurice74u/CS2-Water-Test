@@ -10,7 +10,7 @@ const cells = imgs.map((a) => { const [l, f] = a.split('='); return `<figure><di
 const html = resolve('captures/_crop.html');
 writeFileSync(html, `<!doctype html><style>body{margin:0;background:#000;display:flex}figure{margin:0;position:relative}figcaption{position:absolute;left:0;top:0;background:#000c;color:#ff0;font:14px monospace;padding:2px 6px}</style>${cells}`);
 const b = await chromium.launch({ channel: 'msedge', headless: true });
-const p = await b.newPage({ viewport: { width: w * sc * imgs.length, height: h * sc } });
+const p = await b.newPage({ viewport: { width: Math.ceil(w * sc * imgs.length), height: Math.ceil(h * sc) } });
 await p.goto(pathToFileURL(html).href);
 await p.waitForFunction(() => [...document.images].every((i) => i.complete && i.naturalWidth));
 await p.screenshot({ path: out });

@@ -33,7 +33,9 @@ float sunIGN(vec2 p) {
 
 // c: the receiver's shadow coordinates (uv, depth), bias applied.
 // N: its world normal. phi: rotation of the tap pattern (0 = fixed).
-float sunPcss(sampler2DShadow cmp, vec3 c, vec3 N, float phi) {
+// nSearch / nFilter: tap counts (at most 8 / 12); sunPcss uses the full set,
+// the water surface a light one (its shadow edge is softened anyway).
+float sunPcssN(sampler2DShadow cmp, vec3 c, vec3 N, float phi, int nSearch, int nFilter) {
   if (c.x < 0.0 || c.x > 1.0 || c.y < 0.0 || c.y > 1.0 || c.z > 1.0) return 1.0;
   if (uSunPcssOff > 0.5) {
     vec2 tx = 1.5 / vec2(textureSize(uSunDepth, 0));
@@ -52,7 +54,8 @@ float sunPcss(sampler2DShadow cmp, vec3 c, vec3 N, float phi) {
   float sum = 0.0;
   float n = 0.0;
   for (int i = 0; i < 8; i++) {
-    vec2 o = sunVogel(i, 8, phi) * rs;
+    if (i >= nSearch) break;
+    vec2 o = sunVogel(i, nSearch, phi) * rs;
     float zb = texture(uSunDepth, c.xy + o).r;
     if (zb < c.z + dot(grad, o) - eps) { sum += zb; n += 1.0; }
   }
@@ -64,8 +67,12 @@ float sunPcss(sampler2DShadow cmp, vec3 c, vec3 N, float phi) {
   vec2 r = max(vec2(0.5 * d * SUN_TAN), 1.0 * uSunExtent.xy / vec2(textureSize(uSunDepth, 0))) / uSunExtent.xy;
   float s = 0.0;
   for (int i = 0; i < 12; i++) {
-    vec2 o = sunVogel(i, 12, phi) * r;
+    if (i >= nFilter) break;
+    vec2 o = sunVogel(i, nFilter, phi) * r;
     s += texture(cmp, vec3(c.xy + o, c.z + dot(grad, o)));
   }
-  return s / 12.0;
+  return s / float(nFilter);
+}
+float sunPcss(sampler2DShadow cmp, vec3 c, vec3 N, float phi) {
+  return sunPcssN(cmp, c, N, phi, 8, 12);
 }
