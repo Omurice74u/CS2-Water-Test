@@ -226,7 +226,7 @@ async function main() {
     filmDamp: 0.8,             // share of the chop a full film calms
     oil: 350,                  // nm: thickest oil sheen (patches over ~a third of the surface); 0 = none
     organics: 1,               // dissolved organics / surfactants (0 clean - 1 algae water): how long foam lasts
-    debris: 400,               // floating leaves (~1/3) and small flecks
+    debris: 400,               // floating leaves (~45%) and small flecks
                                // (slicks are glassy); ~0.05 for clean water. Above 0 the glint breaks into sparks
     specPower: 20000,          // the sun's disc (half a degree) plus a floor against aliasing; unresolved ripples widen it
 

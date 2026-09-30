@@ -9,7 +9,7 @@ import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 //     and turns with the flow's vorticity (half the curl). Walls and posts
 //     stop it; a wading leg pushes it aside.
 //   Look: matte, drawn on the displaced surface and tilted with it, lit by
-//     the sun (with the sun's shadows) and sky; wet leaves have a faint gloss.
+//     the sun (with the sun's shadows) and sky; wet patches carry a gloss.
 //   Light: each one blocks the light going into the water under it (a
 //     coverage mask the caustic surface pass reads).
 // Particle state (float texture, one texel each): xy position in pool metres
@@ -17,6 +17,68 @@ import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 
 const SIDE = 32;                 // 1024 particles max
 const quadVert = 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }';
+
+// Leaves (reference/Leaves, insung-yoon): 6-14 cm, of three kinds (a lobed
+// maple, a serrated ovate leaf, a heart with a drip tip), on a thin stem.
+// Flecks (seed husks, twig bits): 1-2 cm blobs. Shared by the particle step
+// (size), the draw and the light mask.
+const LEAF_GLSL = /* glsl */ `
+  bool dIsLeaf(float s) { return s < 0.45; }
+  float dSize(float s) {
+    return dIsLeaf(s) ? mix(0.06, 0.14, fract(s * 7.3)) : mix(0.008, 0.02, fract(s * 5.1));
+  }
+  vec2 dExt(float s) {
+    float size = dSize(s);
+    return dIsLeaf(s) ? vec2(1.35 * size, size) : vec2(size, size * mix(0.4, 1.0, fract(s * 3.7)));
+  }
+  // Leaf shape at the quad's local coords q (-0.5..0.5). Returns how far inside
+  // the blade (0 at the edge, 1 at the middle, < 0 outside). kind: 0 maple,
+  // 1 ovate, 2 heart; bc: blade coords (maple: radius, angle; others: 0 base
+  // .. 1 tip, across); stem: 1 on the stem.
+  float dLeaf(vec2 q, float s, out float kind, out vec2 bc, out float stem) {
+    float X = q.x * 1.35;
+    float Y = q.y;
+    const float XB = -0.35;
+    const float XT = 0.62;
+    float k = fract(s * 13.7);
+    kind = k < 0.4 ? 0.0 : k < 0.75 ? 1.0 : 2.0;
+    float xs = kind == 0.0 ? -0.2 : XB + 0.02;
+    float yc = Y + 0.03 * (X - xs) * (X - xs) * sign(fract(s * 3.1) - 0.5);
+    stem = (X < xs && X > -0.66 && abs(yc) < 0.012) ? 1.0 : 0.0;
+    if (kind == 0.0) {
+      // Maple: five pointed lobes around a centre near the base, toothed.
+      vec2 d = vec2(X + 0.05, Y);
+      float r = length(d);
+      float th = atan(d.y, d.x);
+      // Broad lobes (sinuses about halfway in), pointed tips, a few teeth.
+      float lobe = abs(cos(th * 2.5));
+      float R = 0.25 + 0.24 * pow(lobe, 0.45) * mix(0.8, 1.0, pow(lobe, 8.0));
+      R *= mix(0.5, 1.0, smoothstep(3.1, 2.5, abs(th)));
+      R *= 1.0 - 0.07 * lobe * abs(sin(th * 20.0 + s * 40.0));
+      bc = vec2(r / 0.5, th);
+      return (R - r) / R;
+    }
+    float b = (X - XB) / (XT - XB);
+    bc = vec2(b, Y);
+    if (b <= 0.0 || b >= 1.0) return -1.0;
+    float w;
+    if (kind == 1.0) {
+      w = 0.33 * pow(sin(3.14159 * pow(b, 0.75)), 0.9);
+      w *= 1.0 - 0.08 * abs(sin(b * 48.0));
+    } else {
+      w = 0.44 * sin(3.14159 * pow(b, 0.55)) * (1.0 - 0.55 * smoothstep(0.7, 1.0, b));
+    }
+    return (w - abs(Y)) / max(w, 1e-3);
+  }
+  float dHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float dNoise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(dHash(i), dHash(i + vec2(1.0, 0.0)), f.x), mix(dHash(i + vec2(0.0, 1.0)), dHash(i + vec2(1.0, 1.0)), f.x), f.y);
+  }
+`;
+
 
 const stepFrag = /* glsl */ `
   precision highp float;
@@ -35,6 +97,7 @@ const stepFrag = /* glsl */ `
   uniform vec4 uPosts[16];        // (x, z, cos, sin), (hw, hd, top, present)
   uniform vec4 uLegs[4];          // xy leg position (pool metres from the corner), z radius, w presence
   #include <water_noise>
+  ${LEAF_GLSL}
 
   vec2 flowAt(vec2 xz) {
     vec2 uv = xz / uPoolSize + 0.5;
@@ -49,8 +112,7 @@ const stepFrag = /* glsl */ `
     ivec2 c = ivec2(gl_FragCoord.xy);
     vec4 p = texelFetch(uParticles, c, 0);
     if (c.y * ${SIDE} + c.x >= uCount) { gl_FragColor = p; return; }
-    float size = p.w < 0.35 ? mix(0.035, 0.075, fract(p.w * 7.3)) : mix(0.008, 0.02, fract(p.w * 5.1));
-    float rad = 0.5 * size;
+    float rad = 0.5 * dSize(p.w);
 
     // Midpoint step along the drift.
     vec2 v1 = flowAt(p.xy);
@@ -106,12 +168,10 @@ const drawVert = /* glsl */ `
   varying vec3 vWorld;
   varying vec3 vN;
   float hAt(vec2 uv) { vec4 s = texture2D(uState, uv); return mix(s.g, s.r, uSimAlpha) * uAmp * uDisplace; }
+  ${LEAF_GLSL}
   void main() {
     vec4 p = texture2D(uParticles, (vec2(mod(aIndex, ${SIDE}.0), floor(aIndex / ${SIDE}.0)) + 0.5) / ${SIDE}.0);
-    float leaf = p.w < 0.35 ? 1.0 : 0.0;
-    float size = leaf > 0.5 ? mix(0.035, 0.075, fract(p.w * 7.3)) : mix(0.008, 0.02, fract(p.w * 5.1));
-    vec2 ext = leaf > 0.5 ? vec2(size, size * 0.55) : vec2(size, size * mix(0.4, 1.0, fract(p.w * 3.7)));
-    vec2 local = position.xy * ext;
+    vec2 local = position.xy * dExt(p.w);
     float cr = cos(p.z), sr = sin(p.z);
     vec2 xz = p.xy + vec2(local.x * cr - local.y * sr, local.x * sr + local.y * cr);
     vec2 uv = xz / uPoolSize + 0.5;
@@ -119,7 +179,8 @@ const drawVert = /* glsl */ `
     vec2 g = vec2(hAt(uv - vec2(uTexel.x, 0.0)) - hAt(uv + vec2(uTexel.x, 0.0)),
                   hAt(uv - vec2(0.0, uTexel.y)) - hAt(uv + vec2(0.0, uTexel.y))) / (2.0 * uMPT);
     vN = normalize(vec3(g.x, 1.0, g.y));
-    vec3 wp = vec3(xz.x, h + 0.001, xz.y);
+    // Each at its own sub-mm height, so overlapping ones don't z-fight.
+    vec3 wp = vec3(xz.x, h + 0.001 + 0.001 * fract(p.w * 97.0), xz.y);
     vWorld = wp;
     vLocal = position.xy;
     vSeed = p.w;
@@ -140,20 +201,40 @@ const drawFrag = /* glsl */ `
   varying vec3 vN;
 
   float hash(float n) { return fract(sin(n) * 43758.5453); }
+  ${LEAF_GLSL}
 
   void main() {
-    bool leaf = vSeed < 0.35;
+    bool leaf = dIsLeaf(vSeed);
     vec2 q = vLocal;   // -0.5..0.5
     vec3 albedo;
+    float wet = 0.0;
     if (leaf) {
-      // Leaf: a pointed ellipse (both ends taper), stem at one end, midrib.
-      float x = q.x * 2.0;
-      float w = 0.5 * pow(max(1.0 - x * x, 0.0), 0.7) * (1.0 - 0.25 * x);
-      if (abs(q.y) > w && !(x < -0.85 && abs(q.y) < 0.03)) discard;
-      // Decaying leaves: brown to ochre to a dull green, darker at the rib.
-      float k = hash(vSeed * 91.7);
-      albedo = mix(mix(vec3(0.13, 0.07, 0.03), vec3(0.22, 0.14, 0.04), k), vec3(0.09, 0.10, 0.04), step(0.8, k));
-      albedo *= 1.0 - 0.3 * smoothstep(0.03, 0.0, abs(q.y)) - 0.15 * step(0.9, hash(floor((q.x + q.y) * 9.0) + vSeed));
+      float kind, stem;
+      vec2 bc;
+      float inside = dLeaf(q, vSeed, kind, bc, stem);
+      if (inside < 0.0 && stem < 0.5) discard;
+      // Fallen and decaying: ochre, tan-orange, brown, bleached, yellow-green.
+      float c = fract(vSeed * 29.3);
+      bool pale = c >= 0.75 && c < 0.9;
+      albedo = c < 0.3 ? vec3(0.30, 0.17, 0.03) : c < 0.55 ? vec3(0.24, 0.11, 0.035)
+             : c < 0.75 ? vec3(0.10, 0.05, 0.017) : pale ? vec3(0.26, 0.20, 0.12) : vec3(0.17, 0.17, 0.035);
+      vec2 nq = q * vec2(1.35, 1.0) + vSeed * 17.0;
+      albedo *= mix(0.78, 1.15, dNoise(nq * 5.0));                             // mottling
+      albedo *= 1.0 - 0.5 * smoothstep(0.7, 0.8, dNoise(nq * 24.0));           // fungal speckles
+      albedo *= mix(0.55, 1.0, smoothstep(0.0, 0.25, inside));                // rotting edge
+      // Veins: darker lines (paler on bleached leaves).
+      float vein;
+      if (kind == 0.0) {
+        float phi = floor(bc.y / 1.2566 + 0.5) * 1.2566;
+        vein = (abs(phi) < 2.6 && bc.x * 0.5 * abs(sin(bc.y - phi)) < 0.008) ? 1.0 : 0.0;
+      } else {
+        float y = abs(bc.y);
+        vein = y < 0.012 ? 1.0 : (fract(bc.x * 7.0 - y * 2.4) < 0.07 && inside > 0.1) ? 0.6 : 0.0;
+      }
+      albedo *= mix(1.0, pale ? 1.25 : 0.7, vein);
+      if (inside < 0.0) albedo = vec3(0.12, 0.07, 0.03);                      // stem
+      // Patches still carrying a water film: glossy.
+      wet = smoothstep(0.55, 0.75, dNoise(nq * 3.0 + 5.3));
     } else {
       // Fleck: a rounded blob (husk, twig bit).
       if (length(q * vec2(1.0, 1.4)) > 0.5) discard;
@@ -166,9 +247,12 @@ const drawFrag = /* glsl */ `
     c.z += uShadowBias;
     float vis = sunPcss(uSunShadow, c, vec3(0.0, 1.0, 0.0), sunIGN(gl_FragCoord.xy) * 6.2831853);
     float ndl = max(dot(vN, L), 0.0);
-    // Faint broad gloss (wet leaf).
+    // Gloss: broad and faint where the leaf is merely damp, a sharp water
+    // highlight on the wet patches (Schlick, F0 of water).
     vec3 H = normalize(L - V);
-    float spec = leaf ? 0.04 * (20.0 + 2.0) * 0.159 * pow(max(dot(vN, H), 0.0), 20.0) : 0.0;
+    float n = mix(12.0, 90.0, wet);
+    float F = 0.02 + 0.98 * pow(1.0 - max(dot(H, -V), 0.0), 5.0);
+    float spec = leaf ? F * (n + 8.0) * 0.0398 * pow(max(dot(vN, H), 0.0), n) : 0.0;
     vec3 col = albedo * 0.31830989 * (uSunColor * (ndl * vis) + uSkyIrr) + uSunColor * (spec * ndl * vis);
     gl_FragColor = vec4(col, 1.0);
     #include <tonemapping_fragment>
@@ -183,12 +267,10 @@ const maskVert = /* glsl */ `
   attribute float aIndex;
   varying vec2 vLocal;
   varying float vSeed;
+  ${LEAF_GLSL}
   void main() {
     vec4 p = texture2D(uParticles, (vec2(mod(aIndex, ${SIDE}.0), floor(aIndex / ${SIDE}.0)) + 0.5) / ${SIDE}.0);
-    float leaf = p.w < 0.35 ? 1.0 : 0.0;
-    float size = leaf > 0.5 ? mix(0.035, 0.075, fract(p.w * 7.3)) : mix(0.008, 0.02, fract(p.w * 5.1));
-    vec2 ext = leaf > 0.5 ? vec2(size, size * 0.55) : vec2(size, size * mix(0.4, 1.0, fract(p.w * 3.7)));
-    vec2 local = position.xy * ext;
+    vec2 local = position.xy * dExt(p.w);
     float cr = cos(p.z), sr = sin(p.z);
     vec2 xz = p.xy + vec2(local.x * cr - local.y * sr, local.x * sr + local.y * cr);
     vLocal = position.xy;
@@ -198,12 +280,13 @@ const maskVert = /* glsl */ `
 const maskFrag = /* glsl */ `
   varying vec2 vLocal;
   varying float vSeed;
+  ${LEAF_GLSL}
   void main() {
     vec2 q = vLocal;
-    if (vSeed < 0.35) {
-      float x = q.x * 2.0;
-      float w = 0.5 * pow(max(1.0 - x * x, 0.0), 0.7) * (1.0 - 0.25 * x);
-      if (abs(q.y) > w) discard;
+    if (dIsLeaf(vSeed)) {
+      float kind, stem;
+      vec2 bc;
+      if (dLeaf(q, vSeed, kind, bc, stem) < 0.0) discard;
     } else if (length(q * vec2(1.0, 1.4)) > 0.5) discard;
     gl_FragColor = vec4(1.0);
   }`;
@@ -241,13 +324,18 @@ export function createDebris(renderer, { poolW, poolD, waterU, sim, posts, count
   });
   const quad = new FullScreenQuad(stepMat);
 
-  // Seed: random over the water, outside the posts (the first step pushes
-  // any that start inside one out).
+  // Seed: most in a dozen drifts (leaves gather where wind and flow leave
+  // them, overlapping), the rest scattered; the first step pushes any that
+  // start inside a post out.
   function seed(n) {
     const data = new Float32Array(SIDE * SIDE * 4);
+    const drifts = Array.from({ length: 12 }, () => [(Math.random() - 0.5) * poolW * 0.9, (Math.random() - 0.5) * poolD * 0.9]);
+    const gauss = () => Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random());
     for (let i = 0; i < SIDE * SIDE; i++) {
-      data[i * 4] = (Math.random() - 0.5) * poolW * 0.97;
-      data[i * 4 + 1] = (Math.random() - 0.5) * poolD * 0.97;
+      const d = drifts[i % drifts.length];
+      const inDrift = Math.random() < 0.75;
+      data[i * 4] = inDrift ? THREE.MathUtils.clamp(d[0] + 0.2 * gauss(), -poolW * 0.48, poolW * 0.48) : (Math.random() - 0.5) * poolW * 0.97;
+      data[i * 4 + 1] = inDrift ? THREE.MathUtils.clamp(d[1] + 0.2 * gauss(), -poolD * 0.48, poolD * 0.48) : (Math.random() - 0.5) * poolD * 0.97;
       data[i * 4 + 2] = Math.random() * Math.PI * 2;
       data[i * 4 + 3] = Math.random();
     }

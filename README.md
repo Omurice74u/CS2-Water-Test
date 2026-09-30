@@ -33,13 +33,12 @@ Every setting in the panel has a ↺ reset button; "Reset all settings" is at th
 - **Waves**: a dispersive iWave height-field solver with shallow-water long waves, breaking, a turbulence field, a wading leg as a moving pressure source with a wake, breeze with gusts and shelter, fixed 90 Hz steps blended to the display.
 - **Light**: refraction and reflection traced against the scene (planar mirror + probe), exact Fresnel, a projected caustic volume (energy-audited to mean 1.0 per depth, with dispersion and forward-scatter blur), light reflected up onto posts and walls, sun penumbra that widens with distance (PCSS), Spencer-1995 glare.
 - **Water optics**: turbidity from the Secchi depth (Tyler, Kirk, Lee et al.), per-pixel silt stirred up by wading that settles out, looks: `Canal` (target), `Clearer`, `Clean` (inspection only).
-- **Surface**: foam from air entrained by breaking, splashes, fast legs and waves slapping stone (surfaces over seconds, subtle by design), oil sheen by thin-film interference, floating leaves and flecks.
+- **Surface**: foam from air entrained by breaking, splashes, fast legs and waves slapping stone (surfaces over seconds, subtle by design), oil sheen by thin-film interference, floating leaves (maple, ovate and heart-shaped, 6-14 cm, decaying: speckled, veined, darker at the edges, with wet patches; gathered in drifts) and flecks.
 - **Stone**: procedural concrete, wet darkening, biofilm staining, meniscus, contact shading.
 
 ### Work in progress
 
 - **Algae film** is off by default (Surface clutter → "algae film (WIP)"). Its transport and wading response work; its look (clumps, colour variation, margins) is partway there. Open items: foam-film interaction (tint, shared coverage, light filtering), the water body reading very dark in the Canal look, distance roughness.
-- **Leaves** are procedural placeholders; reference photos for species and decay stage are on hand locally.
 - **Next in the order of work**: light shafts (step 7), sharper caustics with a sub-grid filament layer, the pillar-caustics report.
 
 ## Tools (`scripts/`)
