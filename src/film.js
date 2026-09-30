@@ -427,9 +427,15 @@ export function createScumDetail(renderer, filmDetail) {
         // strands. Each has a thin dark outline just outside it, where the
         // scum is thinner (the dark lines trace the flakes).
         vec2 wq = vec2(fbm(u, vec2(48.0), 2, 91.0), fbm(u + 0.31, vec2(48.0), 2, 93.0)) - 0.5;
-        float ff = fbm(u + 0.006 * wq, vec2(96.0), 3, 81.0);
-        float area = smoothstep(0.4, 0.62, fbm(u, vec2(7.0), 3, 71.0));
-        float flakes = smoothstep(0.62, 0.66, ff) * area;
+        // Two flake sizes (~2.5 and ~5 cm), mixed by a slow field, gathered
+        // in clusters: dense where a cluster field is high, none elsewhere,
+        // so the still scum has flaky patches and plain stretches.
+        float ffS = fbm(u + 0.006 * wq, vec2(96.0), 3, 81.0);
+        float ffL = fbm(u + 0.01 * wq, vec2(48.0), 3, 83.0);
+        float ff = mix(ffS, ffL, smoothstep(0.35, 0.65, fbm(u, vec2(9.0), 2, 87.0)));
+        float cluster = fbm(u, vec2(5.0), 3, 71.0);
+        float area = smoothstep(0.5, 0.66, cluster);
+        float flakes = smoothstep(0.62 - 0.05 * area, 0.66 - 0.05 * area, ff) * area;
         float fwv = 0.01;
         float seam = (1.0 - smoothstep(0.0, fwv, abs(ff - 0.6))) * area * (1.0 - flakes);
         // A few torn holes, bigger, where the scum has parted.
