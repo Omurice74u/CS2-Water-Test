@@ -8,6 +8,7 @@ import transportFrag from './shaders/transport.frag.glsl?raw';
 import clutterFrag from './shaders/clutter.frag.glsl?raw';
 import aerationFrag from './shaders/aeration.frag.glsl?raw';
 import eddyFrag from './shaders/eddy.frag.glsl?raw';
+import filmCoordsFrag from './shaders/filmcoords.frag.glsl?raw';
 
 THREE.ShaderChunk.water_noise = noiseGlsl;
 // Stirring (eddy.frag.glsl): the stream function psi at cell corners. The
@@ -29,6 +30,7 @@ float eddyFlux(ivec2 c, ivec2 o) {
 
 export const MAX_IMPULSES = 32;
 const MAX_PRESSURE = 4;
+const FILM_COORD_PERIOD = 10;   // s: each film-coordinate layer's life (filmcoords.frag.glsl)
 const GRAVITY = 9.81;
 const RHO = 1000;              // kg/m^3
 // Integral of the impulse profile (1 - smoothstep(0, 1, r / a)) over the
@@ -364,6 +366,34 @@ export class WaveSim {
     });
     this.transportMat.uniforms.uEddyPsi = this.eddyU;
 
+    // Advected texture coordinates for the film's detail (filmcoords.frag.glsl):
+    // two layers, reset in turn every FILM_COORD_PERIOD s.
+    this.coordRead = new THREE.WebGLRenderTarget(this.width, this.height, rtOptions);
+    this.coordWrite = new THREE.WebGLRenderTarget(this.width, this.height, rtOptions);
+    this.coordU = { value: this.coordRead.texture };   // shared by the film's readers
+    this.coordW = { value: new THREE.Vector2(1, 0) };  // blend weights of layers A, B
+    this.coordInit = true;
+    this.coordMat = new THREE.ShaderMaterial({
+      vertexShader: quadVert,
+      fragmentShader: filmCoordsFrag,
+      depthTest: false,
+      depthWrite: false,
+      toneMapped: false,
+      uniforms: {
+        uCoords: { value: null },
+        uTransport: { value: null },
+        uEddyPsi: this.eddyU,
+        uForcing: { value: this.forcing.texture },
+        uSize: { value: size },
+        uPoolSize: { value: this.poolSize },
+        uTexelM: { value: this.metresPerTexel },
+        uDt: { value: 0 },
+        uWindDrift: { value: new THREE.Vector2() },
+        uReset: { value: new THREE.Vector2() },
+        uInit: { value: 1 },
+      },
+    });
+
     // Suspended silt (clutter.frag.glsl): R silt g/m^3, G reserved (oil).
     this.clutterRead = new THREE.WebGLRenderTarget(this.width, this.height, rtOptions);
     this.clutterWrite = new THREE.WebGLRenderTarget(this.width, this.height, rtOptions);
@@ -616,6 +646,16 @@ export class WaveSim {
 
   get clutterTexture() {
     return this.clutterRead.texture;
+  }
+
+  // The film's advected coordinates and their layer weights (uniforms kept
+  // current each step).
+  get filmCoordsUniform() {
+    return this.coordU;
+  }
+
+  get filmCoordWeights() {
+    return this.coordW;
   }
 
   // The stirring texture's uniform (eddy.frag.glsl), kept current each step.
@@ -1011,6 +1051,31 @@ export class WaveSim {
     tu.uAeration.value = this.aerationRead.texture;
     this._render(this.transportMat, this.transportWrite);
     [this.transportRead, this.transportWrite] = [this.transportWrite, this.transportRead];
+
+    // The film's texture coordinates, carried by the drift just computed.
+    {
+      const T = FILM_COORD_PERIOD;
+      const t1 = this.time;
+      const t0 = t1 - this.fixedDt;
+      const wrapped = (off) => Math.floor(t1 / T + off) !== Math.floor(t0 / T + off);
+      const cu2 = this.coordMat.uniforms;
+      cu2.uCoords.value = this.coordRead.texture;
+      cu2.uTransport.value = this.transportRead.texture;
+      cu2.uDt.value = this.fixedDt;
+      const wa = THREE.MathUtils.degToRad(p.windAngle);
+      cu2.uWindDrift.value.set(Math.cos(wa), Math.sin(wa)).multiplyScalar(p.windDrift * p.windSpeed);
+      cu2.uReset.value.set(wrapped(0) ? 1 : 0, wrapped(0.5) ? 1 : 0);
+      cu2.uInit.value = this.coordInit ? 1 : 0;
+      this.coordInit = false;
+      this._render(this.coordMat, this.coordWrite);
+      [this.coordRead, this.coordWrite] = [this.coordWrite, this.coordRead];
+      this.coordU.value = this.coordRead.texture;
+      // Each layer's weight rises from 0 at its reset to 1 half a period
+      // later and falls back to 0 as its next reset nears.
+      const pA = ((t1 / T) % 1 + 1) % 1;
+      const wA = 1 - Math.abs(2 * pA - 1);
+      this.coordW.value.set(wA, 1 - wA);
+    }
 
     // Silt, carried by the water just computed.
     const cu = this.clutterMat.uniforms;

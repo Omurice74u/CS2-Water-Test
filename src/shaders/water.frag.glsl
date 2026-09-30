@@ -281,21 +281,12 @@ void main() {
   vec3 filmR0 = vec3(0.0);
   vec3 filmT = vec3(1.0);
   if (filmC > 0.001) {
-    // Scum, not a fresh bloom: old algae with detritus and pollen, olive-
-    // khaki (CS2's scum; the pale scum in sebastian-schuster), in places
+    // Scum, not a fresh bloom: old algae with detritus and pollen, golden
+    // olive (CS2's scum; the pale scum in sebastian-schuster), in places
     // fresher and greener.
-    const vec3 R_SCUM = vec3(0.26, 0.23, 0.07);   // golden olive (CS2's sunlit scum)
-    const vec3 R_FRESH = vec3(0.16, 0.22, 0.04);
-    vec3 rInf = mix(R_SCUM, R_FRESH, 0.5 * smoothstep(0.55, 0.9, wfTint.x)) * mix(0.9, 1.08, wfTint.z)
+    vec3 rInf = mix(WF_R_SCUM, WF_R_FRESH, 0.5 * smoothstep(0.55, 0.9, wfTint.x)) * mix(0.9, 1.08, wfTint.z)
               * mix(1.0, 0.85, clamp(tr.b - 1.0, 0.0, 1.0));
-    float SX = 1.8 * filmC * filmW;   // translucent where thin, the scum's own colour where dense
-    vec3 kOverS = (1.0 - rInf) * (1.0 - rInf) / (2.0 * rInf);
-    vec3 kmA = 1.0 + kOverS;
-    vec3 kmB = sqrt(kmA * kmA - 1.0);
-    vec3 bsx = min(kmB * SX, vec3(20.0));
-    vec3 den = kmA * sinh(bsx) + kmB * cosh(bsx);
-    filmR0 = sinh(bsx) / den;
-    filmT = kmB / den;
+    filmT = wfLayer(WF_SX * filmC * filmW, rInf, filmR0);
   }
   // How much of what's under and reflected in the water the film hides.
   float film = filmC > 0.001 ? 1.0 - filmT.g * filmT.g : 0.0;

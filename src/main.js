@@ -683,6 +683,9 @@ async function main() {
     uFilmPeriod: { value: 6 },            // s: flow-map phase (film, oil: slow drifts)
     uFoamPeriod: { value: 2 },            // s: the foam's (it moves faster)
     uFilmTime: { value: 0 },
+    uFilmCoords: sim.filmCoordsUniform,
+    uFilmCoordW: sim.filmCoordWeights,
+    uFilmPool: { value: new THREE.Vector2(POOL_W, POOL_D) },
     uFilmAlbedo: { value: new THREE.Vector3(0.13, 0.14, 0.045) },   // olive scum, linear (wet concrete ~0.25)
     uFilmDamp: { value: params.filmDamp },
     uFoamTest: { value: new URLSearchParams(window.location.search).get('foamTest') === '1' ? 1 : 0 },
@@ -792,6 +795,9 @@ async function main() {
     uFilmPeriod: waterU.uFilmPeriod,
     uFoamPeriod: waterU.uFoamPeriod,
     uFilmTime: waterU.uFilmTime,
+    uFilmCoords: waterU.uFilmCoords,
+    uFilmCoordW: waterU.uFilmCoordW,
+    uFilmPool: waterU.uFilmPool,
     uFilmDamp: waterU.uFilmDamp,
     rcWaterN: waterU.uWaterN,
     rcState: waterU.uState,

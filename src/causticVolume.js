@@ -156,12 +156,15 @@ export function createCausticVolume(renderer, uniforms, { poolW, poolD, texW = 5
         vec2 filmSlope;
         float filmDepth;
         float filmGrain;
-        float film = wfFilm(xz, filmC, flow, filmSlope, filmDepth, filmGrain);
+        // The scum lets through its Kubelka-Munk transmittance (one way down).
+        float filmW = wfFilm(xz, filmC, flow, filmSlope, filmDepth, filmGrain);
+        vec3 filmR0;
+        float filmT = filmC > 0.001 ? wfLayer(WF_SX * filmC * filmW, WF_R_SCUM, filmR0).g : 1.0;
         vec2 nxz = sim + wsChopXZ(rcWaterN, xz + wsRide(sim), rcTime, rcChopMode, rcChopScale, rcChopSpeed, rcChop * f, rcCs2Phase, uChopLod, rcWindAng);
         float level = wsH(st) * rcAmp * rcDisplaceOn;
         float foamShade;
         float foam = wfFoam(xz, tr.a, flow, foamShade);
-        float vis = uAudit == 1 ? 1.0 : sunVis(vec3(xz.x, level, xz.y)) * (1.0 - film) * (1.0 - foam)
+        float vis = uAudit == 1 ? 1.0 : sunVis(vec3(xz.x, level, xz.y)) * filmT * (1.0 - foam)
                   * (1.0 - textureLod(uDebrisMask, uv, 0.0).r);
         gl_FragColor = vec4(nxz, vis, level);
       }`,

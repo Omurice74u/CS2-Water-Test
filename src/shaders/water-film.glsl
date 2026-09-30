@@ -14,6 +14,9 @@ uniform float uFilmTile;         // m per repeat
 uniform float uFilmPeriod;       // s: flow-map phase period (film, oil)
 uniform float uFoamPeriod;       // s: the foam's (shorter: it moves faster)
 uniform float uFilmTime;         // s
+uniform sampler2D uFilmCoords;   // sim.js: advected coordinates, RG layer A, BA layer B (pool m)
+uniform vec2 uFilmCoordW;        // blend weights of layers A, B
+uniform vec2 uFilmPool;          // m: pool size (for the coordinates' uv)
 
 // Blending the two flow-map phases without changing how much gets covered
 // (histogram-preserving blending, Heitz & Neyret 2018). The textures hold
@@ -83,6 +86,21 @@ float wfSpeckle(vec2 p) {
   }
   return v;
 }
+// The film as a Kubelka-Munk layer of optical thickness SX over what lies
+// under it: returns its transmittance T (one way) and, in R0, its
+// reflectance over black; both tend to the layer's own R_inf as it thickens.
+vec3 wfLayer(float SX, vec3 rInf, out vec3 R0) {
+  vec3 kOverS = (1.0 - rInf) * (1.0 - rInf) / (2.0 * rInf);
+  vec3 a = 1.0 + kOverS;
+  vec3 b = sqrt(a * a - 1.0);
+  vec3 bsx = min(b * SX, vec3(20.0));
+  vec3 den = a * sinh(bsx) + b * cosh(bsx);
+  R0 = sinh(bsx) / den;
+  return b / den;
+}
+const vec3 WF_R_SCUM = vec3(0.26, 0.23, 0.07);    // golden-olive scum (CS2's sunlit scum)
+const vec3 WF_R_FRESH = vec3(0.16, 0.22, 0.04);   // fresher, greener patches
+const float WF_SX = 1.8;                          // optical thickness per unit of concentration x density
 float wfCavity = 0.0;
 vec3 wfTint = vec3(0.5);         // colour-variation fields (see wfFilm)
 float wfFilm(vec2 xz, float c, vec2 flow, out vec2 slope, out float depth, out float grain) {
@@ -111,38 +129,7 @@ float wfFilm(vec2 xz, float c, vec2 flow, out vec2 slope, out float depth, out f
                      texture(uFilmDetail, ROTF * uv1 / 1.61 + 0.37).r, w0, w1);
   float d = wfBlend(dA, dB, 0.8, 0.6);
   slope = (w0 * (t0.gb - 0.5) + w1 * (t1.gb - 0.5)) * 0.2;
-  // Clumps (film.js createClumpDetail), on the same flow: their height
-  // erodes the coverage threshold, strongly where the mat is thin, so an
-  // edge breaks into clumps and specks with water between (a dense mat only
-  // gets gaps between its clumps); their slopes are the mat's relief.
-  // The clumps (1-3 cm) run on their own short cycle: the two flow-map
-  // phases sit flow x period / 2 apart, and blending copies of cm-sized
-  // clumps that far apart smeared them as the wind picked up. 1 s keeps it
-  // under 1 cm at the 2 cm/s cap; same layout in both phases, so no pulsing.
-  const float CP = 1.0;
-  float cph = fract(uFilmTime / CP);
-  float cph1 = fract(cph + 0.5);
-  float cw0 = 1.0 - abs(2.0 * cph - 1.0);
-  float cw1 = 1.0 - cw0;
-  vec2 q0 = (xz - flow * (cph * CP)) / uClumpTile;
-  vec2 q1 = (xz - flow * (cph1 * CP)) / uClumpTile;
-  vec4 k0 = texture(uClumpDetail, q0);
-  vec4 k1 = texture(uClumpDetail, q1);
-  // A second layer, rotated 37 degrees and 1.37x larger, so the tile's
-  // repeat never lines up; the two are combined by taking the higher clump
-  // (clumps pile on each other), its slope rotated back.
-  const mat2 ROT = mat2(0.7986, 0.6018, -0.6018, 0.7986);
-  vec4 m0 = texture(uClumpDetail, ROT * q0 / 1.37 + 0.31);
-  vec4 m1 = texture(uClumpDetail, ROT * q1 / 1.37 + 0.31);
-  float ka = wfBlend(k0.r, k1.r, cw0, cw1);
-  float kb = wfBlend(m0.r, m1.r, cw0, cw1);
-  float sel = smoothstep(-0.05, 0.05, kb - ka);            // soft max
-  float kh = mix(ka, kb, sel);
-  wfCavity = mix(cw0 * k0.a + cw1 * k1.a, cw0 * m0.a + cw1 * m1.a, sel);
-  vec2 sa = (cw0 * (k0.gb - 0.5) + cw1 * (k1.gb - 0.5)) * 2.0;
-  vec2 sb = transpose(ROT) * ((cw0 * (m0.gb - 0.5) + cw1 * (m1.gb - 0.5)) * 2.0 / 1.37);
-  slope += mix(sa, sb, sel);
-  grain = kh;
+  grain = 0.5;   // (the clump texture is gone: the scum's fine texture is the speckle below)
   // Colour variation that moves with the mat (the marbling texture at other
   // scales, on the same flow): x ~1 m patches, y ~15 cm, z per clump.
   wfTint = vec3(
@@ -159,14 +146,30 @@ float wfFilm(vec2 xz, float c, vec2 flow, out vec2 slope, out float depth, out f
   // finer than a pixel. Broad variation from the marbling detail. Returns the
   // density factor w (mean ~1, so the amount of algae still follows c); the
   // layer's optical thickness is c x w (water.frag.glsl, Kubelka-Munk).
-  float px = max(fwidth(xz.x), fwidth(xz.y));               // m per pixel
-  float s1 = wfSpeckle(xz / 0.008);
-  float s2 = wfSpeckle(xz / 0.0035 + 11.0);
-  float f1 = clamp(1.5 - 2.0 * px / 0.008, 0.0, 1.0);
-  float f2 = clamp(1.5 - 2.0 * px / 0.0035, 0.0, 1.0);
-  float speck = mix(0.5, s1, f1) * 0.65 + mix(0.5, s2, f2) * 0.35;   // mean ~0.5
+  // Sampled at coordinates carried by the actual surface drift (sim.js,
+  // filmcoords.frag.glsl), two layers blended by age: shear draws the
+  // speckle out into streaks along the flow and eddies fold it, as the pale
+  // strands in reference/cs2 algea. Where the water is still they're the
+  // plain position.
+  vec4 cc = texture(uFilmCoords, xz / uFilmPool + 0.5);
+  float speck = 0.0;
+  for (int k = 0; k < 2; k++) {
+    vec2 q = k == 0 ? cc.xy : cc.zw;
+    float wk = k == 0 ? uFilmCoordW.x : uFilmCoordW.y;
+    if (wk <= 0.0) continue;
+    float px = max(length(fwidth(q)), 1e-5);                 // coordinate m per pixel
+    float s1 = wfSpeckle(q / 0.008);
+    float s2 = wfSpeckle(q / 0.0035 + 11.0);
+    float f1 = clamp(1.5 - 2.0 * px / 0.008, 0.0, 1.0);
+    float f2 = clamp(1.5 - 2.0 * px / 0.0035, 0.0, 1.0);
+    speck += wk * (mix(0.5, s1, f1) * 0.65 + mix(0.5, s2, f2) * 0.35);   // mean ~0.5
+  }
+  // Two independent layers averaged are flatter than either: restore the
+  // contrast (variance of a blend: w^2 + (1 - w)^2).
+  float wv = sqrt(max(uFilmCoordW.x * uFilmCoordW.x + uFilmCoordW.y * uFilmCoordW.y, 0.25));
+  speck = clamp(0.5 + (speck - 0.5) / wv, 0.0, 1.0);
   float open = 1.0 - smoothstep(0.4, 1.1, c);                // thin scum: dottier
-  float w = mix(1.0, 2.0 * speck, mix(0.35, 0.85, open)) * mix(0.85, 1.15, clamp(d, 0.0, 1.0));
+  float w = max(mix(1.0, 2.0 * speck, mix(0.35, 0.85, open)), 0.0) * mix(0.85, 1.15, clamp(d, 0.0, 1.0));
   depth = d;
   return w;
 }
