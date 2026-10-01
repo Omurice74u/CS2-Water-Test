@@ -133,6 +133,7 @@ vec4 wfHexSample(sampler2D tex, vec2 uv, float rate, float seed) {
 }
 float wfCavity = 0.0;
 float wfFlake = 0.0;             // pale flakes (set by wfFilm)
+float wfChurn = 0.0;             // the water's turbulence u' here (m/s), set by the caller (0: calm)
 float wfRidge = 0.0;             // piled scum along a torn edge (set by wfFilm)
 float wfOutline = 0.0;           // darker lines around the flakes (set by wfFilm)
 vec3 wfTint = vec3(0.5);         // colour-variation fields (see wfFilm)
@@ -189,7 +190,14 @@ float wfFilm(vec2 xz, float c, vec2 flow, out vec2 slope, out float depth, out f
   // specks and fringes that swirl with the water (the fun part; the user's
   // favourite look). The 'leopard spots' once blamed on this were mostly
   // fast-wading foam lace on the scum, fixed with foam under a mat.
-  float tear = c + 0.12 * (dens - 0.5) + 0.06 * (clamp(d, 0.0, 1.0) - 0.5);
+  // Shredding: a leg tearing through a mat breaks it into fragments at once,
+  // along its grain, before the churned water carries them off (the sim's
+  // clearing takes a second or more behind a fast leg, which read as a
+  // delayed, 'cinematic' rip). Where the water is churned (u' from ~0.03 to
+  // 0.15 m/s, the wake of a fast leg) the mat holds less and splits into
+  // specks; as the churn dies down over seconds, what's left knits back.
+  float shred = smoothstep(0.03, 0.15, wfChurn);
+  float tear = c * (1.0 - 0.6 * shred) + mix(0.12, 0.4, shred) * (dens - 0.5) + 0.06 * (clamp(d, 0.0, 1.0) - 0.5);
   const float C_TEAR = 0.15;
   float te = max(fwidth(tear), 0.004);
   float cover = smoothstep(C_TEAR - te, C_TEAR + te, tear);

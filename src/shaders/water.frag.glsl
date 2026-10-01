@@ -272,6 +272,7 @@ void main() {
   vec2 filmSlope;
   float filmDepth;
   float filmGrain;
+  wfChurn = sqrt(max(s.b, 0.0));   // the sim's turbulence u' (m/s): churned scum shreds
   float filmW = wfFilm(vWorld.xz, filmC, flowHere, filmSlope, filmDepth, filmGrain);
   // The film as a Kubelka-Munk layer (see the floating-film shading below):
   // one pigment, chlorophyll, which absorbs red and blue, so a bloom has one
