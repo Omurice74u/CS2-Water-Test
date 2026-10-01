@@ -7,7 +7,6 @@ precision highp int;
 
 uniform sampler2D uState;
 uniform float uSimAlpha;       // between the last two sim steps (wsH)
-uniform sampler2D uMask;
 uniform sampler2D uWaterN;     // tangent-space normal (RGB) + height (A), tiling
 
 uniform sampler2D uMirror;     // scene above the water from the mirrored camera
@@ -34,7 +33,7 @@ uniform float uShadowBias;
 #include <sun_pcss>
 
 uniform vec2 uPoolSize;        // metres
-uniform sampler2D uDebrisMask;  // debris.js: 1 where a leaf or fleck covers the water (pool uv)
+uniform sampler2D uDebrisMask;  // debris.js: R 1 where a leaf or fleck covers the water, G slow wake-eddy speed x 10 (pool uv)
 uniform vec2 uTexel;           // 1 / sim size
 uniform float uMPT;            // metres per texel
 uniform float uAmp;
@@ -273,6 +272,7 @@ void main() {
   float filmDepth;
   float filmGrain;
   wfChurn = sqrt(max(s.b, 0.0));   // the sim's turbulence u' (m/s): churned scum shreds
+  wfChurnSlow = 0.1 * texture(uDebrisMask, vSimUv).g;   // the slow wake eddies, lasting seconds (debris.js churnMat)
   float filmW = wfFilm(vWorld.xz, filmC, flowHere, filmSlope, filmDepth, filmGrain);
   // The film as a Kubelka-Munk layer (see the floating-film shading below):
   // one pigment, chlorophyll, which absorbs red and blue, so a bloom has one

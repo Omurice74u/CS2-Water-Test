@@ -134,6 +134,7 @@ vec4 wfHexSample(sampler2D tex, vec2 uv, float rate, float seed) {
 float wfCavity = 0.0;
 float wfFlake = 0.0;             // pale flakes (set by wfFilm)
 float wfChurn = 0.0;             // the water's turbulence u' here (m/s), set by the caller (0: calm)
+float wfChurnSlow = 0.0;         // the slow wake eddies' speed here (m/s): lasts seconds after a wade
 float wfRidge = 0.0;             // piled scum along a torn edge (set by wfFilm)
 float wfOutline = 0.0;           // darker lines around the flakes (set by wfFilm)
 vec3 wfTint = vec3(0.5);         // colour-variation fields (see wfFilm)
@@ -196,7 +197,11 @@ float wfFilm(vec2 xz, float c, vec2 flow, out vec2 slope, out float depth, out f
   // delayed, 'cinematic' rip). Where the water is churned (u' from ~0.03 to
   // 0.15 m/s, the wake of a fast leg) the mat holds less and splits into
   // specks; as the churn dies down over seconds, what's left knits back.
-  float shred = smoothstep(0.03, 0.15, wfChurn);
+  // The fragments linger while the slow wake eddies still turn (a few
+  // seconds), a little weaker than fresh, so a wade leaves a scatter of specks
+  // swirling behind it before the mat knits back. Kept subtle: a treat for
+  // wading, not a pattern everywhere.
+  float shred = max(smoothstep(0.03, 0.15, wfChurn), 0.75 * smoothstep(0.012, 0.045, wfChurnSlow));
   float tear = c * (1.0 - 0.6 * shred) + mix(0.12, 0.4, shred) * (dens - 0.5) + 0.06 * (clamp(d, 0.0, 1.0) - 0.5);
   const float C_TEAR = 0.15;
   float te = max(fwidth(tear), 0.004);

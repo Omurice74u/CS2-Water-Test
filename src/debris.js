@@ -502,7 +502,7 @@ const maskFrag = /* glsl */ `
       cov = vBlobGain * pow(max(1.0 - r2, 0.0), 2.0);
     }
     if (cov <= 0.0) discard;
-    gl_FragColor = vec4(cov);
+    gl_FragColor = vec4(cov, 0.0, 0.0, 0.0);   // R only: G carries the wake memory (churnMat)
   }`;
 
 export function createDebris(renderer, { poolW, poolD, waterU, sim, posts, count = 400 }) {
@@ -697,8 +697,41 @@ export function createDebris(renderer, { poolW, poolD, waterU, sim, posts, count
   }
 
   // One step of dt seconds. `legList`: [{x, z (pool metres from the corner), r, presence}].
+  // The mask's G channel: a copy of the sim's slow wake-eddy speed
+  // (eddy.frag.glsl A = E, stored as sqrt(E) x 10), seconds of memory of a
+  // wade, which the water shader uses to let shredded scum linger. Carried
+  // here because the water shader has no texture unit left for the eddy
+  // texture itself.
+  const churnMat = new THREE.ShaderMaterial({
+    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: `
+      uniform sampler2D uEddyPsi;
+      varying vec2 vUv;
+      void main() { gl_FragColor = vec4(0.0, clamp(10.0 * sqrt(max(texture2D(uEddyPsi, vUv).a, 0.0)), 0.0, 1.0), 0.0, 0.0); }`,
+    uniforms: { uEddyPsi: sim.eddyUniform },
+    depthTest: false,
+    depthWrite: false,
+    blending: THREE.CustomBlending,
+    blendEquation: THREE.AddEquation,
+    blendSrc: THREE.OneFactor,
+    blendDst: THREE.OneFactor,
+  });
+  const churnQuad = new FullScreenQuad(churnMat);
+  function drawMask(withLeaves) {
+    const prev = renderer.getRenderTarget();
+    const prevClear = renderer.getClearColor(new THREE.Color());
+    const prevAlpha = renderer.getClearAlpha();
+    renderer.setClearColor(0x000000, 0);
+    renderer.setRenderTarget(maskRT);
+    renderer.clear(true, false, false);
+    if (withLeaves) renderer.render(maskScene, maskCam);
+    churnQuad.render(renderer);
+    renderer.setClearColor(prevClear, prevAlpha);
+    renderer.setRenderTarget(prev);
+  }
+
   function update(dt, time, legList = []) {
-    if (geo.instanceCount === 0) return;
+    if (geo.instanceCount === 0) { drawMask(false); return; }
     for (let i = 0; i < 4; i++) {
       const l = legList[i];
       legs[i].set(l ? l.x : 0, l ? l.z : 0, l ? l.r : 0, l ? l.presence : 0);
@@ -720,15 +753,9 @@ export function createDebris(renderer, { poolW, poolD, waterU, sim, posts, count
       [read, write] = [write, read];
     }
     drawMat.uniforms.uParticles.value = read.texture;
-    // Coverage mask for the light going into the water.
-    const prevClear = renderer.getClearColor(new THREE.Color());
-    const prevAlpha = renderer.getClearAlpha();
-    renderer.setClearColor(0x000000, 0);
-    renderer.setRenderTarget(maskRT);
-    renderer.clear(true, false, false);
-    renderer.render(maskScene, maskCam);
-    renderer.setClearColor(prevClear, prevAlpha);
     renderer.setRenderTarget(prev);
+    // Coverage mask for the light going into the water (R), wake memory (G).
+    drawMask(true);
   }
 
   // Particle state read back (x, z, heading, seed per particle), for tests.
