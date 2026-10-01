@@ -168,6 +168,8 @@ export class WaveSim {
       windDrift: 0.03,       // share of the wind speed the top millimetres move at (Wu 1975)
       filmSpread: 0.0002,    // m^2/s per unit film: how fast it spreads back into open water (a cohesive scum barely creeps; 0.001 flooded its own gaps in seconds)
       filmStiff: 0.05,       // m^2/s per unit film past full cover: a pressed mat pushing back
+      prestirSpeed: 0.25,    // m/s: eddies stirring a freshly laid scum before it's seen
+      prestirTime: 8,        // s of that stirring (sim time, run at load, not shown)
       filmGrip: 0.15,        // share of the wind drift a dense scum mat keeps (it's cohesive and pinned)
       siltSettle: 0.003,     // m/s: settling velocity of the stirred silt (~coarse silt): ~1 min per 0.2 m of depth
       siltStir: 400,         // g/m^3 per s per m/s: a leg dragged through the bed's silt
@@ -363,6 +365,7 @@ export class WaveSim {
         uPressure: fu0.uPressure,
         uPressureVel: fu0.uPressureVel,
         uShedPhase: { value: this.shedPhaseData },
+        uPrestir: { value: 0 },
         uPressureCount: fu0.uPressureCount,
       },
     });
@@ -1199,6 +1202,24 @@ export class WaveSim {
     this.seedMat.uniforms.uAmount.value = amount;
     this._render(this.seedMat, this.transportWrite);
     [this.transportRead, this.transportWrite] = [this.transportWrite, this.transportRead];
+    if (amount > 0.001) this.prestir();
+  }
+
+  // Stir a freshly laid scum for a few simulated seconds before it's seen
+  // (eddy.frag.glsl uPrestir), so it opens marbled like a pool that's been
+  // worked on, not as raw rafts. Seeded from the clock, so every reseed (a
+  // look switch, the coverage slider) gives a new pattern; the capture
+  // script's fixed seed keeps captures comparable.
+  prestir(seconds = this.params.prestirTime, speed = this.params.prestirSpeed) {
+    const eu = this.eddyMat.uniforms;
+    const time0 = this.time;
+    this.time += this.fixedPrestir ? 0 : (performance.now() % 1000);
+    eu.uPrestir.value = speed;
+    const n = Math.round(seconds / this.fixedDt);
+    for (let i = 0; i < n; i++) this._fixedStep(1);
+    eu.uPrestir.value = 0;
+    this.time = time0;
+    this.coordInit = true;   // the scum's texture starts unstretched
   }
 
   // Lay down an oil sheen: patches ~1 m across, `thickness` nm at their

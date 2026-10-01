@@ -90,7 +90,7 @@ const LOOKS = {
   // much more of it, and the finer stuff settles out slower) and an algae
   // scum on the surface.
   Swamp: { secchi: 0.35, backscatter: 0.035, chop: 0.42, organics: 1, attenShape: [1.05, 1.0, 1.4], scatterShare: 0.9,
-    scum: 0.9, oil: 350, debris: 400, sim: { siltStir: 700, siltPuff: 260, siltSettle: 0.0018 } },
+    scum: 0.7, oil: 350, debris: 400, sim: { siltStir: 700, siltPuff: 260, siltSettle: 0.0018 } },
   // Mineral mud (reference/Videos/frames2): suspended clay and iron oxides,
   // nearly all scattering (spectrally flat), absorbing in the blue and, from
   // the iron, the green. Halfway between a plain clay mud and the elephant
@@ -301,6 +301,7 @@ async function main() {
     texelsPerMetre: TEX_PER_M,
     mask: mask.texture,
   });
+  sim.fixedPrestir = !!params.capture;   // captures: the same pre-stirred scum every run
 
   // Rest depth per sim texel, from the bed (long waves travel at sqrt(g h)).
   const depthData = new Float32Array(sim.width * sim.height);
@@ -1259,7 +1260,7 @@ async function main() {
   const fOil = fClutter.addFolder('Oil sheen');
   fOil.add(params, 'oil', 0, 1000, 10).name('thickness (nm, reseeds)').onChange((v) => sim.seedOil(v));
   const fFilm = fClutter.addFolder('Algae film (WIP)');
-  fFilm.add(params, 'scum', 0, 1, 0.05).name('coverage (reseeds)').onChange((v) => sim.seedFilm(v));
+  fFilm.add(params, 'scum', 0, 1, 0.05).name('coverage (reseeds)').onFinishChange((v) => sim.seedFilm(v));   // on release: a reseed stirs for ~0.5 s
   fFilm.add(sim.params, 'filmSpread', 0, 0.01, 0.0005).name('spreading (m2/s)');
   fFilm.add(sim.params, 'filmStiff', 0, 0.1, 0.005).name('stiffness (m2/s)');
   fFilm.add(sim.params, 'filmGrip', 0, 1, 0.05).name('wind grip on dense scum');

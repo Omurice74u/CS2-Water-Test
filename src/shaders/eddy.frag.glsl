@@ -57,6 +57,7 @@ uniform float uStir;            // rms stirring speed, x u'
 uniform float uShed;            // lateral speed of a leg's shed vortices, x its speed
 uniform float uStrouhal;
 uniform float uTime;
+uniform float uPrestir;         // m/s: large eddies stirring a freshly laid scum (sim.js prestir), 0 otherwise
 uniform vec4 uPressure[MAX_PRESSURE];    // xy position (pool metres from the corner), z radius (m)
 uniform vec4 uPressureVel[MAX_PRESSURE]; // xy velocity (m/s), w presence 0-1
 uniform float uShedPhase[MAX_PRESSURE];
@@ -129,6 +130,14 @@ void main() {
   float psi = uStir * up / 1.083 * l * noise3(vec3(x / l, uTime / 0.3 + 8.3));
   // Slow eddies: one size L, evolving over ~L / (0.1 m/s).
   psi += uStir * sqrt(Eavg) / 1.083 * L * noise3(vec3(x / L, uTime * 0.1 / L + 4.1));
+  // Pre-stirring at seeding: eddies of ~0.7 m and ~0.3 m turning over a few
+  // times, so the scum opens already marbled (lobes, peninsulas wrapped
+  // round each other, layers), as a pool a breeze and passers-by have
+  // worked on.
+  if (uPrestir > 0.0) {
+    psi += uPrestir / 1.083 * (0.7 * noise3(vec3(x / 0.7, uTime * 0.35 + 19.3))
+                             + 0.35 * 0.3 * noise3(vec3(x / 0.3, uTime * 0.6 + 41.7)));
+  }
 
   // Vortex streets behind moving legs.
   for (int i = 0; i < MAX_PRESSURE; i++) {
