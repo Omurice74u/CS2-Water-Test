@@ -731,7 +731,6 @@ export function createDebris(renderer, { poolW, poolD, waterU, sim, posts, count
   renderer.autoClear = prevAuto;
   renderer.setClearColor(prevClear, prevAlpha);
   renderer.setRenderTarget(prev);
-}
   }
 
   function update(dt, time, legList = []) {
