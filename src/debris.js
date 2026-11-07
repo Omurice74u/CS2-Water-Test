@@ -718,16 +718,20 @@ export function createDebris(renderer, { poolW, poolD, waterU, sim, posts, count
   });
   const churnQuad = new FullScreenQuad(churnMat);
   function drawMask(withLeaves) {
-    const prev = renderer.getRenderTarget();
-    const prevClear = renderer.getClearColor(new THREE.Color());
-    const prevAlpha = renderer.getClearAlpha();
-    renderer.setClearColor(0x000000, 0);
-    renderer.setRenderTarget(maskRT);
-    renderer.clear(true, false, false);
-    if (withLeaves) renderer.render(maskScene, maskCam);
-    churnQuad.render(renderer);
-    renderer.setClearColor(prevClear, prevAlpha);
-    renderer.setRenderTarget(prev);
+  const prev = renderer.getRenderTarget();
+  const prevClear = renderer.getClearColor(new THREE.Color());
+  const prevAlpha = renderer.getClearAlpha();
+  const prevAuto = renderer.autoClear;
+  renderer.autoClear = false;
+  renderer.setClearColor(0x000000, 0);
+  renderer.setRenderTarget(maskRT);
+  renderer.clear(true, false, false);
+  if (withLeaves) renderer.render(maskScene, maskCam);
+  churnQuad.render(renderer);
+  renderer.autoClear = prevAuto;
+  renderer.setClearColor(prevClear, prevAlpha);
+  renderer.setRenderTarget(prev);
+}
   }
 
   function update(dt, time, legList = []) {
