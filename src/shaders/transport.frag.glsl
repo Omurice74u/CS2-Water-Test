@@ -69,6 +69,7 @@ uniform sampler2D uEddyPsi;     // stirring: stream function at cell corners (ed
 uniform float uFilmSpread;      // m^2/s per unit Γ: spreading into open water
 uniform float uFilmStiff;       // m^2/s per unit Γ past full cover: a pressed mat pushing back
 uniform float uFilmClear;       // m: how hard churned water pushes film away (v = -k grad u')
+uniform float uFilmGrip;        // share of the wind drift a dense scum mat keeps (filmMobility)
 uniform sampler2D uAeration;    // B: entrained air that surfaced this step (aeration.frag.glsl)
 uniform float uFoamLife;        // s: bubble lifetime (thin foam, stabilised by organics)
 uniform float uFoamCollapse;    // s: packed froth's collapse time at full cover
@@ -139,9 +140,18 @@ vec2 vAt(ivec2 p) {
 float uPrime(ivec2 p, float own) {
   return isWater(p) ? sqrt(max(texelFetch(uState, p, 0).b, 0.0)) : own;
 }
+// A dense scum mat drifts far less than loose things: it holds together as
+// a sheet pinned by the walls and posts, and it smooths the ripples the wind
+// grips, so less of the wind's drag reaches it. Only the wind's share is
+// reduced (the water's own motion still carries it fully): to uFilmGrip of
+// it for a dense mat, all of it for sparse scum.
+float filmMobility(float g) {
+  return mix(1.0, uFilmGrip, smoothstep(0.3, 0.9, g));
+}
 vec2 vFilm(ivec2 p) {
   vec2 v = vAt(p);
   if (!isWater(p)) return v;
+  v -= (driftAt(xzOf(p), vec2(0.0))) * (1.0 - filmMobility(texelFetch(uTransport, p, 0).b));
   float up = uPrime(p, 0.0);
   v -= uFilmClear * 0.5 * vec2(uPrime(p + ivec2(1, 0), up) - uPrime(p - ivec2(1, 0), up),
                                uPrime(p + ivec2(0, 1), up) - uPrime(p - ivec2(0, 1), up)) / uTexelM;
@@ -152,7 +162,7 @@ vec2 vFilm(ivec2 p) {
     vec4 Lv = uPressureVel[i];
     vec2 rel = xzC - L.xy;
     float d = length(rel);
-    float R = 2.5 * L.z;
+    float R = 4.5 * L.z;   // the leg and its near wake push the film aside over a few leg widths
     if (d >= R || d < 1e-4 || Lv.w <= 0.0) continue;
     v += rel / d * (Lv.w * max(length(Lv.xy), 0.3) * (1.0 - d / R));
   }

@@ -8,6 +8,7 @@ import transportFrag from './shaders/transport.frag.glsl?raw';
 import clutterFrag from './shaders/clutter.frag.glsl?raw';
 import aerationFrag from './shaders/aeration.frag.glsl?raw';
 import eddyFrag from './shaders/eddy.frag.glsl?raw';
+import filmCoordsFrag from './shaders/filmcoords.frag.glsl?raw';
 
 THREE.ShaderChunk.water_noise = noiseGlsl;
 // Stirring (eddy.frag.glsl): the stream function psi at cell corners. The
@@ -29,6 +30,7 @@ float eddyFlux(ivec2 c, ivec2 o) {
 
 export const MAX_IMPULSES = 32;
 const MAX_PRESSURE = 4;
+const FILM_COORD_PERIOD = 10;   // s: each film-coordinate layer's life (filmcoords.frag.glsl)
 const GRAVITY = 9.81;
 const RHO = 1000;              // kg/m^3
 // Integral of the impulse profile (1 - smoothstep(0, 1, r / a)) over the
@@ -164,8 +166,11 @@ export class WaveSim {
       rate: 90,              // fixed steps per second (the display blends between steps: alpha)
       substeps: 1,
       windDrift: 0.03,       // share of the wind speed the top millimetres move at (Wu 1975)
-      filmSpread: 0.001,     // m^2/s per unit film: how fast it spreads back into open water
+      filmSpread: 0.0002,    // m^2/s per unit film: how fast it spreads back into open water (a cohesive scum barely creeps; 0.001 flooded its own gaps in seconds)
       filmStiff: 0.05,       // m^2/s per unit film past full cover: a pressed mat pushing back
+      prestirSpeed: 0.25,    // m/s: eddies stirring a freshly laid scum before it's seen
+      prestirTime: 8,        // s of that stirring (sim time, run at load, not shown)
+      filmGrip: 0.15,        // share of the wind drift a dense scum mat keeps (it's cohesive and pinned)
       siltSettle: 0.003,     // m/s: settling velocity of the stirred silt (~coarse silt): ~1 min per 0.2 m of depth
       siltStir: 400,         // g/m^3 per s per m/s: a leg dragged through the bed's silt
       siltPuff: 150,         // g/m^3 at the centre of a footfall's puff, per 0.5 N s
@@ -174,7 +179,7 @@ export class WaveSim {
       foamSpread: 0.0005,    // m^2/s: foam rafts spreading apart (a packed patch widens ~5 cm in 2 s)
       foamCollapse: 1.5,     // s: packed froth collapses to lace (df/dt = -f^2 / this at full cover)
       wakeFollow: 0.4,       // share of a leg's velocity its near wake is dragged along at
-      filmClear: 0.05,       // m: churned water pushes film away at -this x grad(u') (u' ~ 0.25 m/s in a wake: ~0.1 m/s)
+      filmClear: 0.15,       // m: churned water pushes film away at -this x grad(u'); 0.05 left a fast (4-10 m/s) wade's path only thinned (scripts/filmclear.mjs)
       driftLeak: 1.0,        // s: surface velocity the waves don't sustain leaks away over this
       eddyStir: 1.0,         // rms stirring speed of the eddies, x u' (eddy.frag.glsl)
       largeEddy: 0.3,        // m: the slow eddies a wake leaves turning for seconds
@@ -323,7 +328,8 @@ export class WaveSim {
         uPressureVel: fu0.uPressureVel,
         uPressureCount: fu0.uPressureCount,
         uWakeFollow: { value: 0.4 },
-        uFilmClear: { value: 0.05 },
+        uFilmClear: { value: 0.15 },
+        uFilmGrip: { value: 0.15 },
         uDriftLeak: { value: 1.0 },
         uEddy: { value: 0.08 },
       },
@@ -359,10 +365,41 @@ export class WaveSim {
         uPressure: fu0.uPressure,
         uPressureVel: fu0.uPressureVel,
         uShedPhase: { value: this.shedPhaseData },
+        uPrestir: { value: 0 },
         uPressureCount: fu0.uPressureCount,
       },
     });
     this.transportMat.uniforms.uEddyPsi = this.eddyU;
+
+    // Advected texture coordinates for the film's detail (filmcoords.frag.glsl):
+    // two layers, reset in turn every FILM_COORD_PERIOD s.
+    this.coordRead = new THREE.WebGLRenderTarget(this.width, this.height, rtOptions);
+    this.coordWrite = new THREE.WebGLRenderTarget(this.width, this.height, rtOptions);
+    this.coordU = { value: this.coordRead.texture };   // shared by the film's readers
+    this.coordW = { value: new THREE.Vector2(1, 0) };  // blend weights of layers A, B
+    this.coordInit = true;
+    this.coordMat = new THREE.ShaderMaterial({
+      vertexShader: quadVert,
+      fragmentShader: filmCoordsFrag,
+      depthTest: false,
+      depthWrite: false,
+      toneMapped: false,
+      uniforms: {
+        uCoords: { value: null },
+        uTransport: { value: null },
+        uClutter: { value: null },
+        uEddyPsi: this.eddyU,
+        uForcing: { value: this.forcing.texture },
+        uSize: { value: size },
+        uPoolSize: { value: this.poolSize },
+        uTexelM: { value: this.metresPerTexel },
+        uDt: { value: 0 },
+        uWindDrift: { value: new THREE.Vector2() },
+        uReset: { value: new THREE.Vector2() },
+        uFilmGrip: { value: 0.15 },
+        uInit: { value: 1 },
+      },
+    });
 
     // Suspended silt (clutter.frag.glsl): R silt g/m^3, G reserved (oil).
     this.clutterRead = new THREE.WebGLRenderTarget(this.width, this.height, rtOptions);
@@ -616,6 +653,16 @@ export class WaveSim {
 
   get clutterTexture() {
     return this.clutterRead.texture;
+  }
+
+  // The film's advected coordinates and their layer weights (uniforms kept
+  // current each step).
+  get filmCoordsUniform() {
+    return this.coordU;
+  }
+
+  get filmCoordWeights() {
+    return this.coordW;
   }
 
   // The stirring texture's uniform (eddy.frag.glsl), kept current each step.
@@ -1006,11 +1053,39 @@ export class WaveSim {
     tu.uFoamCollapse.value = p.foamCollapse;
     tu.uWakeFollow.value = p.wakeFollow;
     tu.uFilmClear.value = p.filmClear;
+    tu.uFilmGrip.value = p.filmGrip;
     tu.uDriftLeak.value = p.driftLeak;
     tu.uEddy.value = p.eddy;
     tu.uAeration.value = this.aerationRead.texture;
     this._render(this.transportMat, this.transportWrite);
     [this.transportRead, this.transportWrite] = [this.transportWrite, this.transportRead];
+
+    // The film's texture coordinates, carried by the drift just computed.
+    {
+      const T = FILM_COORD_PERIOD;
+      const t1 = this.time;
+      const t0 = t1 - this.fixedDt;
+      const wrapped = (off) => Math.floor(t1 / T + off) !== Math.floor(t0 / T + off);
+      const cu2 = this.coordMat.uniforms;
+      cu2.uCoords.value = this.coordRead.texture;
+      cu2.uTransport.value = this.transportRead.texture;
+      cu2.uClutter.value = this.clutterRead.texture;
+      cu2.uDt.value = this.fixedDt;
+      const wa = THREE.MathUtils.degToRad(p.windAngle);
+      cu2.uWindDrift.value.set(Math.cos(wa), Math.sin(wa)).multiplyScalar(p.windDrift * p.windSpeed);
+      cu2.uReset.value.set(wrapped(0) ? 1 : 0, wrapped(0.5) ? 1 : 0);
+      cu2.uInit.value = this.coordInit ? 1 : 0;
+      cu2.uFilmGrip.value = p.filmGrip;
+      this.coordInit = false;
+      this._render(this.coordMat, this.coordWrite);
+      [this.coordRead, this.coordWrite] = [this.coordWrite, this.coordRead];
+      this.coordU.value = this.coordRead.texture;
+      // Each layer's weight rises from 0 at its reset to 1 half a period
+      // later and falls back to 0 as its next reset nears.
+      const pA = ((t1 / T) % 1 + 1) % 1;
+      const wA = 1 - Math.abs(2 * pA - 1);
+      this.coordW.value.set(wA, 1 - wA);
+    }
 
     // Silt, carried by the water just computed.
     const cu = this.clutterMat.uniforms;
@@ -1063,15 +1138,52 @@ export class WaveSim {
           uniform ivec2 uSize;
           uniform vec2 uPoolSize;
           uniform float uAmount;
+          uniform vec2 uWindDir;
           #include <water_noise>
           void main() {
             ivec2 c = ivec2(gl_FragCoord.xy);
             vec4 t = texelFetch(uTransport, c, 0);
             vec2 xz = ((vec2(c) + 0.5) / vec2(uSize) - 0.5) * uPoolSize;
-            float n = 0.5 + 0.35 * noise3(vec3(xz / 1.5, 3.1)) + 0.15 * noise3(vec3(xz / 0.6, 7.7));
+            // Laid down as a scum a breeze has been working on for a while
+            // (reference/cs2 algea, micah-young): irregular rafts and islands
+            // with open water between, gathered against the walls (most on the
+            // downwind side) and in the lee of posts. uAmount is the rafts'
+            // peak coverage; the swirling does the rest.
+            vec2 halfPool = 0.5 * uPoolSize;
+            // Rafts: a field at ~1.5 m, folded as if already stirred (a
+            // two-stage domain warp: its edges curl into tongues, peninsulas
+            // and tapering spits, like the user's swirled scum), with frayed
+            // edges and small islands broken off.
+            vec2 w1 = vec2(noise3(vec3(xz / 1.0, 1.3)), noise3(vec3(xz / 1.0, 8.9)));
+            vec2 p1 = xz + 0.9 * w1;
+            vec2 w2 = vec2(noise3(vec3(p1 / 0.45, 21.3)), noise3(vec3(p1 / 0.45, 27.9)));
+            vec2 p2 = p1 + 0.35 * w2;
+            float raft = noise3(vec3(p2 / 1.3, 3.1)) + 0.35 * noise3(vec3(p2 / 0.5, 7.7))
+                       + 0.18 * noise3(vec3(xz / 0.2, 5.5));
+            // The amount sets how much of the pool the rafts cover (0.7: about
+            // 60%; 1: nearly all, a few channels; 0.3: scattered islands).
+            float tRaft = 0.55 - 0.95 * uAmount;
+            float field = smoothstep(tRaft - 0.22, tRaft + 0.22, raft);
+            // Against the walls: within ~0.5 m of an edge, more on the downwind wall.
+            float edgeD = min(halfPool.x - abs(xz.x), halfPool.y - abs(xz.y));
+            vec2 wd = normalize(uWindDir);
+            float downwind = clamp(0.5 + 0.5 * dot(normalize(xz + 1e-4), wd), 0.0, 1.0);
+            float wall = (1.0 - smoothstep(0.1, 0.6, edgeD)) * mix(0.4, 1.0, downwind);
+            field = max(field, wall * smoothstep(-0.5, 0.2, raft));
+            // Stirred streaks inside the rafts (~35 cm apart, folded).
+            vec2 perp = vec2(-0.33, 0.94);
+            float warp = 1.6 * noise3(vec3(xz / 1.2, 1.3)) + 0.5 * noise3(vec3(xz / 0.45, 4.2));
+            float bands = 0.5 + 0.5 * sin(dot(xz, perp) * 6.2831853 / 0.35 + 3.0 * warp);
             // The pool mask itself: the forcing pass may not have run yet.
             float water = texture(uMask, (vec2(c) + 0.5) / vec2(uSize)).r;
-            float g = water > 0.5 ? uAmount * clamp(0.2 + 1.6 * n, 0.0, 2.0) : 0.0;
+            // At most 0.95: a scum at rest isn't pressed past full cover. Above 1
+            // the pressed-mat spreading (filmStiff) makes it ooze out and flood
+            // its own gaps within seconds instead of swirling (seen at coverage
+            // 1, where the rafts were seeded up to 1.15).
+            // Coverage 0 is no scum at all (the thickness floor laid rafts down
+            // in every look).
+            float g = water > 0.5 && uAmount > 0.001
+                    ? 0.95 * (0.35 + 0.65 * uAmount) * smoothstep(0.0, 0.1, uAmount) * field * mix(0.62, 1.0, bands) : 0.0;
             gl_FragColor = vec4(t.rg, g, t.a);
           }`,
         uniforms: {
@@ -1080,6 +1192,7 @@ export class WaveSim {
           uSize: { value: new THREE.Vector2(this.width, this.height) },
           uPoolSize: { value: this.poolSize },
           uAmount: { value: 0 },
+          uWindDir: this.forcingMat.uniforms.uWindDir,
         },
         depthTest: false,
         depthWrite: false,
@@ -1089,6 +1202,24 @@ export class WaveSim {
     this.seedMat.uniforms.uAmount.value = amount;
     this._render(this.seedMat, this.transportWrite);
     [this.transportRead, this.transportWrite] = [this.transportWrite, this.transportRead];
+    if (amount > 0.001) this.prestir();
+  }
+
+  // Stir a freshly laid scum for a few simulated seconds before it's seen
+  // (eddy.frag.glsl uPrestir), so it opens marbled like a pool that's been
+  // worked on, not as raw rafts. Seeded from the clock, so every reseed (a
+  // look switch, the coverage slider) gives a new pattern; the capture
+  // script's fixed seed keeps captures comparable.
+  prestir(seconds = this.params.prestirTime, speed = this.params.prestirSpeed) {
+    const eu = this.eddyMat.uniforms;
+    const time0 = this.time;
+    this.time += this.fixedPrestir ? 0 : (performance.now() % 1000);
+    eu.uPrestir.value = speed;
+    const n = Math.round(seconds / this.fixedDt);
+    for (let i = 0; i < n; i++) this._fixedStep(1);
+    eu.uPrestir.value = 0;
+    this.time = time0;
+    this.coordInit = true;   // the scum's texture starts unstretched
   }
 
   // Lay down an oil sheen: patches ~1 m across, `thickness` nm at their

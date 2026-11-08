@@ -9,11 +9,14 @@
 // instead of sitting still under it. Thresholding the equalised marbling at
 // 1 - c covers exactly the fraction c.
 
-uniform sampler2D uFilmDetail;   // R marbling (uniform 0-1), GB relief slope (0.5 + s / 0.2)
+uniform sampler2D uFilmDetail;   // film.js createScumDetail: R marbling (uniform 0-1), G scum density (0 in torn holes), B pale flakes, A flake outlines
 uniform float uFilmTile;         // m per repeat
 uniform float uFilmPeriod;       // s: flow-map phase period (film, oil)
 uniform float uFoamPeriod;       // s: the foam's (shorter: it moves faster)
 uniform float uFilmTime;         // s
+uniform sampler2D uFilmCoords;   // sim.js: advected coordinates, RG layer A, BA layer B (pool m)
+uniform vec2 uFilmCoordW;        // blend weights of layers A, B
+uniform vec2 uFilmPool;          // m: pool size (for the coordinates' uv)
 
 // Blending the two flow-map phases without changing how much gets covered
 // (histogram-preserving blending, Heitz & Neyret 2018). The textures hold
@@ -57,80 +60,162 @@ vec2 wfFlow(vec2 smoothedDrift) {
 // wfCavity (global) how far into a crevice (0-1), for self-shading.
 uniform sampler2D uClumpDetail;  // R height (equalised), GB slope (0.5 + s / 2), A cavity
 uniform float uClumpTile;        // m per repeat
+// Value noise in [-1, 1] (self-contained: not every pass that includes this
+// file includes water_noise).
+float wfHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float wfNoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(wfHash(i), wfHash(i + vec2(1.0, 0.0)), f.x), mix(wfHash(i + vec2(0.0, 1.0)), wfHash(i + vec2(1.0, 1.0)), f.x), f.y) * 2.0 - 1.0;
+}
+// The film as a Kubelka-Munk layer of optical thickness SX over what lies
+// under it: returns its transmittance T (one way) and, in R0, its
+// reflectance over black; both tend to the layer's own R_inf as it thickens.
+vec3 wfLayer(float SX, vec3 rInf, out vec3 R0) {
+  vec3 kOverS = (1.0 - rInf) * (1.0 - rInf) / (2.0 * rInf);
+  vec3 a = 1.0 + kOverS;
+  vec3 b = sqrt(a * a - 1.0);
+  vec3 bsx = min(b * SX, vec3(20.0));
+  vec3 den = a * sinh(bsx) + b * cosh(bsx);
+  R0 = sinh(bsx) / den;
+  return b / den;
+}
+const vec3 WF_R_SCUM = vec3(0.26, 0.23, 0.07);    // golden-olive scum (CS2's sunlit scum)
+const vec3 WF_R_FRESH = vec3(0.16, 0.22, 0.04);   // fresher, greener patches
+const float WF_SX = 1.8;                          // optical thickness per unit of concentration x density
+// Hex-tiling (after Mikkelsen, "Practical Real-Time Hex-Tiling", JCGT 2022;
+// our own implementation): the texture is read on a grid of hexagons, each
+// with its own random offset and rotation, and the three hexes around a
+// point are blended with barycentric weights sharpened toward the denser
+// sample, so the repeat of the tile disappears without the blur of a plain
+// crossfade. Reads use the rotated screen derivatives, so mips stay right.
+// uv in tile units; rate: hexes per tile; seed separates independent uses.
+vec2 wfHexHash(vec2 v, float seed) {
+  return vec2(wfHash(v + seed), wfHash(v + seed + 19.19));
+}
+vec4 wfHexSample(sampler2D tex, vec2 uv, float rate, float seed) {
+  vec2 st = uv * rate;
+  // Skew so the triangle grid's cells are right triangles in the unit square.
+  vec2 sk = vec2(st.x - 0.57735027 * st.y, 1.15470054 * st.y);
+  vec2 base = floor(sk);
+  vec2 f = sk - base;
+  vec2 v1, v2, v3;
+  vec3 w;
+  if (f.x + f.y < 1.0) {
+    v1 = base; v2 = base + vec2(1.0, 0.0); v3 = base + vec2(0.0, 1.0);
+    w = vec3(1.0 - f.x - f.y, f.x, f.y);
+  } else {
+    v1 = base + vec2(1.0, 1.0); v2 = base + vec2(0.0, 1.0); v3 = base + vec2(1.0, 0.0);
+    w = vec3(f.x + f.y - 1.0, 1.0 - f.x, 1.0 - f.y);
+  }
+  vec2 dx = dFdx(uv);
+  vec2 dy = dFdy(uv);
+  vec4 acc = vec4(0.0);
+  float wsum = 0.0;
+  for (int k = 0; k < 3; k++) {
+    vec2 v = k == 0 ? v1 : k == 1 ? v2 : v3;
+    float wk = k == 0 ? w.x : k == 1 ? w.y : w.z;
+    // The hex centre in tile units (unskewed), its offset and rotation.
+    vec2 centre = vec2(v.x + 0.5 * v.y, 0.8660254 * v.y) / rate;
+    vec2 h = wfHexHash(v, seed);
+    float a = 6.2831853 * h.x;
+    mat2 rot = mat2(cos(a), sin(a), -sin(a), cos(a));
+    vec2 q = rot * (uv - centre) + centre + h * 7.13;
+    vec4 smp = textureGrad(tex, q, rot * dx, rot * dy);
+    // Sharpen the weights toward the denser sample (the scum's G), so
+    // features win over each other at the seams instead of averaging.
+    float wt = pow(wk, 4.0) * (0.25 + smp.g);
+    acc += smp * wt;
+    wsum += wt;
+  }
+  return acc / max(wsum, 1e-5);
+}
 float wfCavity = 0.0;
+float wfFlake = 0.0;             // pale flakes (set by wfFilm)
+float wfChurn = 0.0;             // the water's turbulence u' here (m/s), set by the caller (0: calm)
+float wfChurnSlow = 0.0;         // the slow wake eddies' speed here (m/s): lasts seconds after a wade
+float wfRidge = 0.0;             // piled scum along a torn edge (set by wfFilm)
+float wfOutline = 0.0;           // darker lines around the flakes (set by wfFilm)
 vec3 wfTint = vec3(0.5);         // colour-variation fields (see wfFilm)
 float wfFilm(vec2 xz, float c, vec2 flow, out vec2 slope, out float depth, out float grain) {
   slope = vec2(0.0);
   depth = 0.0;
   grain = 0.5;
   if (c <= 0.001) return 0.0;
-  float ph = fract(uFilmTime / uFilmPeriod);
-  float ph1 = fract(ph + 0.5);
-  vec2 uv0 = (xz - flow * (ph * uFilmPeriod)) / uFilmTile;
-  // Both phases sample the same layout: the film drifts slowly (<= 2 cm/s,
-  // so the phases sit <= 6 cm apart), so the crossfade is a small shift. With
-  // the second phase offset to another part of the tile, every crossfade
-  // dissolved one set of patches into another: the film "pulsed".
-  vec2 uv1 = (xz - flow * (ph1 * uFilmPeriod)) / uFilmTile;
-  float w0 = 1.0 - abs(2.0 * ph - 1.0);
-  float w1 = 1.0 - w0;
-  vec4 t0 = texture(uFilmDetail, uv0);
-  vec4 t1 = texture(uFilmDetail, uv1);
-  float dA = wfBlend(t0.r, t1.r, w0, w1);
-  // A second copy, rotated 29 degrees and 1.61x larger, blended in (as
-  // Gaussians, so the covered fraction still equals c): the 2.4 m tile's
-  // repeat never lines up across the pool (it showed the same drifts 3x).
-  const mat2 ROTF = mat2(0.8746, 0.4848, -0.4848, 0.8746);
-  float dB = wfBlend(texture(uFilmDetail, ROTF * uv0 / 1.61 + 0.37).r,
-                     texture(uFilmDetail, ROTF * uv1 / 1.61 + 0.37).r, w0, w1);
-  float d = wfBlend(dA, dB, 0.8, 0.6);
-  slope = (w0 * (t0.gb - 0.5) + w1 * (t1.gb - 0.5)) * 0.2;
-  // Clumps (film.js createClumpDetail), on the same flow: their height
-  // erodes the coverage threshold, strongly where the mat is thin, so an
-  // edge breaks into clumps and specks with water between (a dense mat only
-  // gets gaps between its clumps); their slopes are the mat's relief.
-  // The clumps (1-3 cm) run on their own short cycle: the two flow-map
-  // phases sit flow x period / 2 apart, and blending copies of cm-sized
-  // clumps that far apart smeared them as the wind picked up. 1 s keeps it
-  // under 1 cm at the 2 cm/s cap; same layout in both phases, so no pulsing.
-  const float CP = 1.0;
-  float cph = fract(uFilmTime / CP);
-  float cph1 = fract(cph + 0.5);
-  float cw0 = 1.0 - abs(2.0 * cph - 1.0);
-  float cw1 = 1.0 - cw0;
-  vec2 q0 = (xz - flow * (cph * CP)) / uClumpTile;
-  vec2 q1 = (xz - flow * (cph1 * CP)) / uClumpTile;
-  vec4 k0 = texture(uClumpDetail, q0);
-  vec4 k1 = texture(uClumpDetail, q1);
-  // A second layer, rotated 37 degrees and 1.37x larger, so the tile's
-  // repeat never lines up; the two are combined by taking the higher clump
-  // (clumps pile on each other), its slope rotated back.
-  const mat2 ROT = mat2(0.7986, 0.6018, -0.6018, 0.7986);
-  vec4 m0 = texture(uClumpDetail, ROT * q0 / 1.37 + 0.31);
-  vec4 m1 = texture(uClumpDetail, ROT * q1 / 1.37 + 0.31);
-  float ka = wfBlend(k0.r, k1.r, cw0, cw1);
-  float kb = wfBlend(m0.r, m1.r, cw0, cw1);
-  float sel = smoothstep(-0.05, 0.05, kb - ka);            // soft max
-  float kh = mix(ka, kb, sel);
-  wfCavity = mix(cw0 * k0.a + cw1 * k1.a, cw0 * m0.a + cw1 * m1.a, sel);
-  vec2 sa = (cw0 * (k0.gb - 0.5) + cw1 * (k1.gb - 0.5)) * 2.0;
-  vec2 sb = transpose(ROT) * ((cw0 * (m0.gb - 0.5) + cw1 * (m1.gb - 0.5)) * 2.0 / 1.37);
-  slope += mix(sa, sb, sel);
-  grain = kh;
-  // Colour variation that moves with the mat (the marbling texture at other
-  // scales, on the same flow): x ~1 m patches, y ~15 cm, z per clump.
-  wfTint = vec3(
-    wfBlend(texture(uFilmDetail, uv0 * 0.41 + 0.13).r, texture(uFilmDetail, uv1 * 0.41 + 0.13).r, w0, w1),
-    wfBlend(texture(uFilmDetail, uv0 * 5.3 + 0.57).r, texture(uFilmDetail, uv1 * 5.3 + 0.57).r, w0, w1),
-    // (a wrapped function of height drew contour rings on each clump)
-    wfBlend(texture(uFilmDetail, uv0 * 31.0 + 0.71).r, texture(uFilmDetail, uv1 * 31.0 + 0.71).r, w0, w1));
-  d += (kh - 0.5) * mix(0.45, 0.15, clamp(c, 0.0, 1.0));
-  float e = max(fwidth(d), 0.02);
-  depth = clamp((d - (1.0 - c)) / max(c, 0.05) * 3.0, 0.0, 1.0);
-  // Margins thin out: a mat's edge is a thinner, part-transparent layer the
-  // water shows through before the clumps break up; deep inside it's opaque.
-  float margin = mix(0.55, 1.0, smoothstep(0.0, 0.45, depth));
-  return smoothstep(1.0 - c - e, 1.0 - c + e, d) * margin;
+  // Everything reads through the flow-carried coordinates (sim.js,
+  // filmcoords.frag.glsl), two layers blended by age, so shear draws the
+  // scum out along the flow and eddies fold it; where the water is still it
+  // sits in place. The scum detail and the marbling share one texture at the
+  // same scale (film.js createScumDetail), so two reads give both; the old
+  // two-phase flow map (ten more reads a pixel) is gone.
+  vec4 cc = texture(uFilmCoords, xz / uFilmPool + 0.5);
+  vec2 qa = cc.xy / uFilmTile;
+  // Both layers read the same texture at the same place (standard flow
+  // mapping): in still water they're identical and the crossfade is
+  // invisible; in moving water they differ only by how far each has drifted,
+  // so the grain stretches smoothly instead of morphing into other specks
+  // every 5 s (the warping, once the specks drive the torn edges).
+  vec2 qb = cc.zw / uFilmTile;
+  // Hex-tiled (3 hexes per 2.4 m tile): the tile's repeat doesn't show.
+  vec4 s0 = wfHexSample(uFilmDetail, qa, 3.0, 1.7);
+  vec4 s1 = wfHexSample(uFilmDetail, qb, 3.0, 1.7);
+  float wa = uFilmCoordW.x;
+  float wb = uFilmCoordW.y;
+  // Plain averages: a contrast-restoring blend of two near-identical samples
+  // would boost contrast mid-cycle and pulse.
+  float d = wa * s0.r + wb * s1.r;
+  // Colour variation that moves with the mat: the marbling at larger scales,
+  // ~1 m patches (x) and ~15 cm older patches (y); z is the density below.
+  wfTint.x = wa * texture(uFilmDetail, qa * 0.41 + 0.13).r + wb * texture(uFilmDetail, qb * 0.41 + 0.13).r;
+  wfTint.y = wa * texture(uFilmDetail, qa * 5.3 + 0.57).r + wb * texture(uFilmDetail, qb * 5.3 + 0.57).r;
+  // The scum layer (film.js createScumDetail: grains gathered in clumps, pale
+  // flakes, thin seams). Returns the density factor w (mean ~1, so the amount
+  // of algae still follows the sim's concentration c); the layer's optical
+  // thickness is c x w (water.frag.glsl, Kubelka-Munk). wfFlake marks the
+  // pale flakes for the colour.
+  float dens = wa * s0.g + wb * s1.g;
+  float flake = wa * s0.b + wb * s1.b;
+  float outline = wa * s0.a + wb * s1.a;
+  float open = 1.0 - smoothstep(0.4, 1.1, c);                 // thin scum: grainier, more torn
+  float w = mix(1.0, 0.25 + 1.5 * dens, mix(0.55, 0.9, open));
+  w = (w + 0.6 * flake) * (1.0 - 0.25 * outline);
+  w *= mix(0.85, 1.15, clamp(d, 0.0, 1.0));
+  // Tearing (reference/cs2 algea: the crisp hole a wading leg leaves): a
+  // scum mat holds together, so stretched thin it doesn't thin evenly but
+  // parts into open water with a sharp edge, and what was pushed aside piles
+  // up a little at the rim. Below ~15% of a full cover it's open; the edge
+  // follows the scum's own grain (not the smooth contour of c) and is
+  // antialiased over a pixel.
+  // The edge follows the scum's grain, so thinned scum breaks into loose
+  // specks and fringes that swirl with the water (the fun part; the user's
+  // favourite look). The 'leopard spots' once blamed on this were mostly
+  // fast-wading foam lace on the scum, fixed with foam under a mat.
+  // Shredding: a leg tearing through a mat breaks it into fragments at once,
+  // along its grain, before the churned water carries them off (the sim's
+  // clearing takes a second or more behind a fast leg, which read as a
+  // delayed, 'cinematic' rip). Where the water is churned (u' from ~0.03 to
+  // 0.15 m/s, the wake of a fast leg) the mat holds less and splits into
+  // specks; as the churn dies down over seconds, what's left knits back.
+  // The fragments linger while the slow wake eddies still turn (a few
+  // seconds), a little weaker than fresh, so a wade leaves a scatter of specks
+  // swirling behind it before the mat knits back. Kept subtle: a treat for
+  // wading, not a pattern everywhere.
+  float shred = max(smoothstep(0.03, 0.15, wfChurn), 0.75 * smoothstep(0.012, 0.045, wfChurnSlow));
+  float tear = c * (1.0 - 0.6 * shred) + mix(0.12, 0.4, shred) * (dens - 0.5) + 0.06 * (clamp(d, 0.0, 1.0) - 0.5);
+  const float C_TEAR = 0.15;
+  float te = max(fwidth(tear), 0.004);
+  float cover = smoothstep(C_TEAR - te, C_TEAR + te, tear);
+  // Ridge: the scum pushed aside piles up along the torn edge, a thicker,
+  // darker band that outlines the channel (CS2's wade holes).
+  float rim = exp(-pow((tear - C_TEAR - 0.07) / 0.06, 2.0));
+  w *= cover * (1.0 + 0.9 * rim);
+  wfRidge = rim * cover;
+  wfFlake = flake;
+  wfOutline = outline * cover;
+  wfTint.z = dens;
+  depth = d;
+  return w;
 }
 
 // Foam at xz, given the grid's foam cover f and the surface flow there:

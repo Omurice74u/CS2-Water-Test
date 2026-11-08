@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 
 // Detail for the floating algae film, below the sim grid's 6.25 cm: a tiling
 // marbling texture (domain-warped periodic value noise, as flow-stretched
@@ -327,4 +328,145 @@ export function createClumpDetail() {
   tex.anisotropy = 8;
   tex.needsUpdate = true;
   return tex;
+}
+
+// The scum layer's detail (reference/cs2 algea: a fine granular speckle like
+// damp play sand, pale flakes and strands, thin dark seams between clumps),
+// made once on the GPU at startup and stored with the marbling from
+// createFilmDetail, so the water shader needs no extra texture:
+//   R  the marbling (createFilmDetail's R), unchanged
+//   G  scum density 0-1: soft clumps of a few cm made of 3-6 mm grains
+//   B  pale flakes and strands (0-1): thicker, lighter bits of scum
+//   A  outlines (0-1): thin darker lines around the flakes
+// Over the same FILM_TILE (2.4 m) at 2048 texels (~1.2 mm), mipmapped and
+// periodic, so it tiles; sampled through the flow-carried coordinates
+// (water-film.glsl), which stretch and fold it with the water.
+const SN = 2048;
+export function createScumDetail(renderer, filmDetail) {
+  const rt = new THREE.WebGLRenderTarget(SN, SN, {
+    type: THREE.UnsignedByteType,
+    format: THREE.RGBAFormat,
+    depthBuffer: false,
+    generateMipmaps: true,
+    minFilter: THREE.LinearMipmapLinearFilter,
+    magFilter: THREE.LinearFilter,
+    wrapS: THREE.RepeatWrapping,
+    wrapT: THREE.RepeatWrapping,
+  });
+  // 4x: at 16x the six hex-tiled reads cost ~0.6 ms; the scum is soft
+  // enough that 4x looks the same at grazing angles.
+  rt.texture.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+  const mat = new THREE.ShaderMaterial({
+    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: /* glsl */ `
+      precision highp float;
+      uniform sampler2D uBase;
+      varying vec2 vUv;
+      // Periodic hash / value noise / cells, period P cells over the tile.
+      float h1(vec2 c, float seed) {
+        vec3 p = fract(vec3(c.xyx) * vec3(0.1031, 0.1030, 0.0973) + seed * 0.013);
+        p += dot(p, p.yzx + 33.33);
+        return fract((p.x + p.y) * p.z);
+      }
+      float vn(vec2 u, vec2 P, float seed) {
+        vec2 x = u * P;
+        vec2 i = floor(x);
+        vec2 f = x - i;
+        f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+        vec2 i1 = mod(i + 1.0, P);
+        i = mod(i, P);
+        return mix(mix(h1(i, seed), h1(vec2(i1.x, i.y), seed), f.x),
+                   mix(h1(vec2(i.x, i1.y), seed), h1(i1, seed), f.x), f.y);
+      }
+      float fbm(vec2 u, vec2 P, int oct, float seed) {
+        float s = 0.0, a = 0.5, n = 0.0;
+        for (int o = 0; o < 5; o++) {
+          if (o >= oct) break;
+          s += a * vn(u, P, seed + float(o) * 7.0);
+          n += a;
+          a *= 0.5;
+          P *= 2.0;
+        }
+        return s / n;
+      }
+      // Cells: distance to the nearest and second-nearest jittered point (in
+      // cell units), and the nearest cell's id.
+      vec3 cells(vec2 u, vec2 P, float seed, out vec2 id) {
+        vec2 x = u * P;
+        vec2 i = floor(x);
+        vec2 f = x - i;
+        float d1 = 8.0, d2 = 8.0;
+        id = vec2(0.0);
+        for (int y = -1; y <= 1; y++) {
+          for (int xx = -1; xx <= 1; xx++) {
+            vec2 o = vec2(float(xx), float(y));
+            vec2 c = mod(i + o, P);
+            vec2 p = o + vec2(h1(c, seed), h1(c, seed + 3.7));
+            float d = length(p - f);
+            if (d < d1) { d2 = d1; d1 = d; id = c; } else if (d < d2) { d2 = d; }
+          }
+        }
+        return vec3(d1, d2, 0.0);
+      }
+      vec2 wq0(vec2 u) {
+        return vec2(fbm(u, vec2(12.0), 2, 121.0), fbm(u + 0.43, vec2(12.0), 2, 123.0)) - 0.5;
+      }
+      void main() {
+        vec2 u = vUv;
+        vec2 id;
+        // Clumps, a few cm (the tile is 2.4 m: 120 cells ~ 2 cm).
+        float clump = fbm(u, vec2(60.0), 4, 1.0);
+        // Grains: soft dots, ~6 mm and ~3 mm, radii varying per grain.
+        vec3 g1 = cells(u, vec2(400.0), 11.0, id);
+        float r1 = mix(0.3, 0.6, h1(id, 5.0));
+        float grain1 = 1.0 - smoothstep(0.5 * r1, r1, g1.x);
+        vec3 g2 = cells(u, vec2(800.0), 23.0, id);
+        float r2 = mix(0.3, 0.6, h1(id, 9.0));
+        float grain2 = 1.0 - smoothstep(0.5 * r2, r2, g2.x);
+        float grains = 0.65 * grain1 + 0.35 * grain2;
+        // Density: grains gathered on the clumps; between clumps sparse grains.
+        float onClump = smoothstep(0.35, 0.65, clump);
+        float density = clamp(mix(0.08 + 0.72 * grains, 0.35 + 0.65 * grains, onClump), 0.0, 1.0);
+        // Mid-scale lumps (~5-15 cm): what's left of the texture from standing
+        // height, once the grains have filtered away to their mean.
+        density *= mix(0.7, 1.25, fbm(u + 0.004 * wq0(u), vec2(24.0), 3, 111.0));
+        // Pale flakes: irregular patches of a few cm (a warped field
+        // thresholded), in some areas only; the flow stretches them into
+        // strands. Each has a thin dark outline just outside it, where the
+        // scum is thinner (the dark lines trace the flakes).
+        vec2 wq = vec2(fbm(u, vec2(48.0), 2, 91.0), fbm(u + 0.31, vec2(48.0), 2, 93.0)) - 0.5;
+        // Two flake sizes (~2.5 and ~5 cm), mixed by a slow field, gathered
+        // in clusters: dense where a cluster field is high, none elsewhere,
+        // so the still scum has flaky patches and plain stretches.
+        float ffS = fbm(u + 0.006 * wq, vec2(96.0), 3, 81.0);
+        float ffL = fbm(u + 0.01 * wq, vec2(48.0), 3, 83.0);
+        float ff = mix(ffS, ffL, smoothstep(0.35, 0.65, fbm(u, vec2(9.0), 2, 87.0)));
+        float cluster = fbm(u, vec2(5.0), 3, 71.0);
+        float area = smoothstep(0.5, 0.66, cluster);
+        // Soft, uneven edges and grain inside (not flat fills: that read as a
+        // cartoon), varying from flake to flake.
+        float flakes = smoothstep(0.59 - 0.05 * area, 0.68 - 0.05 * area, ff) * area
+                     * mix(0.45, 1.0, grains) * mix(0.6, 1.0, fbm(u, vec2(160.0), 2, 131.0));
+        // Outline ~3-4 mm wide (wide enough to survive the first mips).
+        float fwv = 0.022;
+        float seam = (1.0 - smoothstep(0.3 * fwv, fwv, abs(ff - 0.6 + 0.05 * area))) * area * (1.0 - flakes);
+        // Broken into fragments of varying strength: real scum has no clean
+        // outlines, only darker scraps along some flake edges.
+        seam *= smoothstep(0.45, 0.7, fbm(u, vec2(120.0), 3, 141.0));
+        // A few torn holes, bigger, where the scum has parted: no scum at all.
+        float holes = smoothstep(0.72, 0.75, fbm(u + 0.01 * wq, vec2(36.0), 3, 101.0)) * area;
+        density *= 1.0 - holes;
+        gl_FragColor = vec4(texture2D(uBase, u).r, density, flakes, seam);
+      }`,
+    uniforms: { uBase: { value: filmDetail } },
+    depthTest: false,
+    depthWrite: false,
+  });
+  const quad = new FullScreenQuad(mat);
+  const prev = renderer.getRenderTarget();
+  renderer.setRenderTarget(rt);
+  quad.render(renderer);
+  renderer.setRenderTarget(prev);
+  mat.dispose();
+  return rt.texture;
 }

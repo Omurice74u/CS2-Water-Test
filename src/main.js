@@ -13,7 +13,7 @@ import { createCausticAudit } from './audit.js';
 import { createShelter } from './shelter.js';
 import { createCausticVolume, SLICE_DEPTHS, REFL_HEIGHTS } from './causticVolume.js';
 import { computeSkylight } from './skylight.js';
-import { createFilmDetail, FILM_TILE, createFoamDetail, FOAM_TILE, createClumpDetail, CLUMP_TILE } from './film.js';
+import { createFilmDetail, createScumDetail, FILM_TILE, createFoamDetail, FOAM_TILE, createClumpDetail, CLUMP_TILE } from './film.js';
 import { createDebris } from './debris.js';
 import { createTelemetry } from './telemetry.js';
 import { createProfiler } from './profiler.js';
@@ -71,20 +71,38 @@ const PRESETS = {
 const CHOP_MODES = { 'Off': 0, 'Demo': 1, 'CS2': 2 };
 const REFLECTION_MODES = { 'Probe': 0, 'Planar + probe': 1 };
 
-// Turbid standing water is the target; "Clearer" is only for comparison, and
-// "Clean" is unpolluted water (no algae, film, oil, debris or silt) to
+// Turbid standing water is the target ("Canal": algae water; "Mud": mineral
+// mud), and "Clean" is unpolluted water (no algae, film, oil, debris or silt) to
 // see the underwater light (caustics, refraction) plainly. Clean water's
 // colour is pure water's: red absorbed most (~0.35/m), blue least (~0.015/m),
 // so its channel shape is the reverse of the algae water's, and absorption
 // rather than scattering is most of its attenuation.
 const ALGAE_SHAPE = [1.2, 1.0, 1.5];   // c relative to green: algae and organics take blue and red
 const LOOKS = {
-  Canal: { secchi: 0.35, backscatter: 0.02, chop: 0.42, organics: 1, attenShape: ALGAE_SHAPE, scatterShare: 0.8,
-    scum: 0, oil: 350, debris: 400, sim: { siltStir: 400, siltPuff: 150 } },
-  Clearer: { secchi: 1.4, backscatter: 0.02, chop: 0.3, organics: 0.3, attenShape: ALGAE_SHAPE, scatterShare: 0.8,
-    scum: 0, oil: 350, debris: 400, sim: { siltStir: 400, siltPuff: 150 } },
-  Clean: { secchi: 12, backscatter: 0.01, chop: 0.3, organics: 0, attenShape: [3.0, 1.0, 0.75], scatterShare: 0.4,
-    scum: 0, oil: 0, debris: 0, sim: { siltStir: 0, siltPuff: 0 } },   // a clean floor has no loose sediment
+  // Canal (reference/Videos/frames3, a sunlit algae pond): algae plus fine
+  // sediment, so mostly scattering, bb/b 0.017 (much darker than the pond
+  // clip, by request); red absorbed only a little more than green. Sends
+  // back ~1.4% green, 0.9% red, 0.3% blue: near-black olive. Silt kept
+  // moderate here (stirred less than Swamp), so the two read apart.
+  Canal: { secchi: 0.35, backscatter: 0.017, chop: 0.42, organics: 1, attenShape: [1.05, 1.0, 1.4], scatterShare: 0.9,
+    scum: 0, oil: 350, debris: 400, sim: { siltStir: 250, siltPuff: 100, siltSettle: 0.003 } },
+  // Swamp: Canal's water with a deep bed of loose silt (a wade stirs up
+  // much more of it, and the finer stuff settles out slower) and an algae
+  // scum on the surface.
+  Swamp: { secchi: 0.35, backscatter: 0.035, chop: 0.42, organics: 1, attenShape: [1.05, 1.0, 1.4], scatterShare: 0.9,
+    scum: 0.7, oil: 350, debris: 400, sim: { siltStir: 700, siltPuff: 260, siltSettle: 0.0018 } },
+  // Mineral mud (reference/Videos/frames2): suspended clay and iron oxides,
+  // nearly all scattering (spectrally flat), absorbing in the blue and, from
+  // the iron, the green. Halfway between a plain clay mud and the elephant
+  // clip's iron-red mud (the two were compared side by side): bb/b 0.04.
+  // Red absorbed a touch more (0.935) for a browner tone. Sends back ~5.4%
+  // red, 2.7% green, 0.8% blue: opaque brown in sun; in
+  // shadow that light is gone and only the sky's reflection is left.
+  // Visibility a few cm.
+  Mud: { secchi: 0.05, backscatter: 0.04, chop: 0.42, organics: 0, attenShape: [0.935, 1.0, 1.275], scatterShare: 0.88,
+    scum: 0, oil: 0, debris: 400, sim: { siltStir: 400, siltPuff: 150, siltSettle: 0.003 } },
+  Clean: { secchi: 12, backscatter: 0.01, chop: 0.15, organics: 0, attenShape: [3.0, 1.0, 0.75], scatterShare: 0.4,
+    scum: 0, oil: 0, debris: 0, sim: { siltStir: 0, siltPuff: 0, siltSettle: 0.003 } },   // a clean floor has no loose sediment
 };
 const HEMI_INTENSITY = 2.6;
 
@@ -247,6 +265,8 @@ async function main() {
     impactMomentum: 0.17,      // N s, down, on planting
     liftMomentum: 0.07,        // N s, up, on lifting: slower, and a leg drawn out along its length drags less
     wadeRadius: 0.06,          // a leg (calf) standing in the water: its wake comes from its speed
+    wadeStyle: 'Classic',      // Classic: the leg sticks to the pointer (responsive, for play); Wade: it chases it at up to wadeMaxSpeed (realism tests)
+    wadeMaxSpeed: 1.3,         // m/s: a brisk wade (a leg can't be pushed through water much faster)
     wadeDepth: 0,              // any dimple it holds when still (a leg holds none)
     openingDrops: true,
     profile: false,            // GPU timings per section, overlay bottom left
@@ -281,6 +301,7 @@ async function main() {
     texelsPerMetre: TEX_PER_M,
     mask: mask.texture,
   });
+  sim.fixedPrestir = !!params.capture;   // captures: the same pre-stirred scum every run
 
   // Rest depth per sim texel, from the bed (long waves travel at sqrt(g h)).
   const depthData = new Float32Array(sim.width * sim.height);
@@ -657,7 +678,7 @@ async function main() {
     uPatchiness: { value: 1 },
     uTransport: { value: sim.transportTexture },
     uWindDrift: { value: sim.params.windDrift },
-    uFilmDetail: { value: createFilmDetail() },
+    uFilmDetail: { value: createScumDetail(renderer, createFilmDetail()) },
     uFilmTile: { value: FILM_TILE },
     uFoamDetail: { value: createFoamDetail() },
     uClumpDetail: { value: createClumpDetail() },
@@ -667,6 +688,9 @@ async function main() {
     uFilmPeriod: { value: 6 },            // s: flow-map phase (film, oil: slow drifts)
     uFoamPeriod: { value: 2 },            // s: the foam's (it moves faster)
     uFilmTime: { value: 0 },
+    uFilmCoords: sim.filmCoordsUniform,
+    uFilmCoordW: sim.filmCoordWeights,
+    uFilmPool: { value: new THREE.Vector2(POOL_W, POOL_D) },
     uFilmAlbedo: { value: new THREE.Vector3(0.13, 0.14, 0.045) },   // olive scum, linear (wet concrete ~0.25)
     uFilmDamp: { value: params.filmDamp },
     uFoamTest: { value: new URLSearchParams(window.location.search).get('foamTest') === '1' ? 1 : 0 },
@@ -776,6 +800,9 @@ async function main() {
     uFilmPeriod: waterU.uFilmPeriod,
     uFoamPeriod: waterU.uFoamPeriod,
     uFilmTime: waterU.uFilmTime,
+    uFilmCoords: waterU.uFilmCoords,
+    uFilmCoordW: waterU.uFilmCoordW,
+    uFilmPool: waterU.uFilmPool,
     uFilmDamp: waterU.uFilmDamp,
     rcWaterN: waterU.uWaterN,
     rcState: waterU.uState,
@@ -1023,15 +1050,36 @@ async function main() {
   // as a pressure source that follows the pointer, stepped through every
   // position in between, so the wake is continuous. Release: the leg lifts
   // out and the water springs back.
-  // Input history: the last 2 minutes of wading, as world positions with
-  // times, so a session can be replayed exactly (scripts/sequence.mjs --replay).
-  // H copies it (with the camera and every changed setting) to the clipboard.
+  // Input history: the last 2 minutes of wading (world positions with
+  // times), camera moves and setting changes, so a session can be replayed
+  // exactly (scripts/sequence.mjs, REPLAY=). H saves it as a file.
+  //   [t, 'd' | 'm', x, z]   leg planted / moved      [t, 'u']  lifted
+  //   [t, 'c', ex, ey, ez, ax, ay, az]  camera (eye, aim): 10 Hz while it
+  //     moves, and every 2 s regardless, so a window always starts with one
+  //   [t, 's', property, value, name, previous]  a setting changed (name
+  //     tells apart controllers sharing a property, e.g. 'value')
   const inputLog = [];
-  const logInput = (k, p) => {
-    const t = performance.now() / 1000;
-    inputLog.push(p ? [+(t.toFixed(3)), k, +p.x.toFixed(3), +p.z.toFixed(3)] : [+(t.toFixed(3)), k]);
-    while (inputLog.length && t - inputLog[0][0] > 120) inputLog.shift();
+  const pushLog = (e) => {
+    inputLog.push(e);
+    while (inputLog.length && e[0] - inputLog[0][0] > 120) inputLog.shift();
   };
+  const logInput = (k, p) => {
+    const t = +(performance.now() / 1000).toFixed(3);
+    pushLog(p ? [t, k, +p.x.toFixed(3), +p.z.toFixed(3)] : [t, k]);
+  };
+  let lastCamLog = -1;
+  const lastEye = new THREE.Vector3(1e9, 0, 0);
+  const lastAim = new THREE.Vector3(1e9, 0, 0);
+  function logCamera() {
+    const t = performance.now() / 1000;
+    const moved = camera.position.distanceTo(lastEye) > 0.002 || controls.target.distanceTo(lastAim) > 0.002;
+    if (!((moved && t - lastCamLog >= 0.1) || t - lastCamLog >= 2)) return;
+    lastCamLog = t;
+    lastEye.copy(camera.position);
+    lastAim.copy(controls.target);
+    const r = (v) => +v.toFixed(3);
+    pushLog([+t.toFixed(3), 'c', r(lastEye.x), r(lastEye.y), r(lastEye.z), r(lastAim.x), r(lastAim.y), r(lastAim.z)]);
+  }
   function plant(p) {
     if (p) sim.addImpulse(p.x, p.z, params.impactRadius, params.impactMomentum);
     wadeTo(p);
@@ -1052,9 +1100,35 @@ async function main() {
     wadeTo(p);
   });
 
+  // Wade style. Classic (default, for play): the leg is wherever the pointer is, at any speed; a
+  // flick drags it faster than any leg moves through water, and the wake
+  // pinches into a spike with a chain of rings down it (and the water
+  // wobbles like jelly). Wade (for testing realism): the leg chases the pointer at up to
+  // wadeMaxSpeed (a brisk wade), so a fast flick makes it lag and the wake
+  // opens into a V of chevrons, as a leg pushed through water does.
+  let legPos = null;
+  let legTarget = null;
   function wadeTo(p) {
-    if (!p) { sim.releasePressure('wade', params.liftMomentum); return; }
-    sim.setPressure('wade', p.x, p.z, params.wadeRadius, params.wadeDepth);
+    if (!p) {
+      legPos = null;
+      legTarget = null;
+      sim.releasePressure('wade', params.liftMomentum);
+      return;
+    }
+    if (params.wadeStyle === 'Classic' || !legPos) {
+      legPos = p.clone();
+      sim.setPressure('wade', p.x, p.z, params.wadeRadius, params.wadeDepth);
+    }
+    legTarget = p.clone();
+  }
+  // Each frame, before the sim steps: move the leg toward the pointer.
+  function advanceLeg(dt) {
+    if (params.wadeStyle === 'Classic' || !legPos || !legTarget) return;
+    const d = legTarget.clone().sub(legPos);
+    const len = d.length();
+    const step = params.wadeMaxSpeed * dt;
+    if (len > step) legPos.addScaledVector(d, step / len); else legPos.copy(legTarget);
+    sim.setPressure('wade', legPos.x, legPos.z, params.wadeRadius, params.wadeDepth);
   }
 
   // Replay: events [t, k, x, z] with their original spacing (k: d down, m move, u up).
@@ -1066,8 +1140,20 @@ async function main() {
     const tick = () => {
       const now = performance.now() / 1000 - start;
       while (i < events.length && events[i][0] - t0 <= now) {
-        const [, k, x, z] = events[i++];
-        const p = x === undefined ? null : new THREE.Vector3(x, 0, z);
+        const ev = events[i++];
+        const k = ev[1];
+        if (k === 'c') {
+          camera.position.set(ev[2], ev[3], ev[4]);
+          controls.target.set(ev[5], ev[6], ev[7]);
+          controls.update();
+          continue;
+        }
+        if (k === 's') {
+          const c = allControllers().find((cc) => cc.property === ev[2] && (ev[4] === undefined || cc._name === ev[4]));
+          if (c) c.setValue(ev[3]);
+          continue;
+        }
+        const p = ev[2] === undefined ? null : new THREE.Vector3(ev[2], 0, ev[3]);
         if (k === 'd') plant(p); else if (k === 'm') wadeTo(p); else wadeTo(null);
       }
       if (i < events.length) requestAnimationFrame(tick); else done();
@@ -1092,145 +1178,226 @@ async function main() {
     topDown,
   };
 
-  const gui = new GUI({ title: 'Pool surface' });
+  // Two panels: the water on the right (what's tweaked most), lighting and
+  // wind on the left, below the hint bar (the profiler and telemetry sit at
+  // the bottom left). Every controller keeps its object and property: URL
+  // overrides, the H-key session file, replays and the reset buttons use
+  // those. Only Surface clutter and Water start open; a subfolder always
+  // opens with its parent (nothing hidden inside an open folder); open or
+  // closed is remembered per folder.
+  const gui = new GUI({ title: 'Water' });
+  const guiL = new GUI({ title: 'Light & wind' });
+  Object.assign(guiL.domElement.style, { left: '12px', right: 'auto', top: '52px', maxHeight: 'calc(100% - 64px)' });
+  const guis = [gui, guiL];
+  const allControllers = () => guis.flatMap((g) => g.controllersRecursive());
+  const refreshControllers = () => allControllers().forEach((c) => c.updateDisplay());
 
-  const fSim = gui.addFolder('Simulation').close();
-  fSim.add(sim.params, 'damping', 0, 5, 0.01).name('damping (1/s)');
-  fSim.add(sim.params, 'maxWadeSpeed', 0.2, 3, 0.05).name('wake saturates at (m/s)');
-  fSim.add(sim.params, 'longWave').name('long waves (shallow-water bulk)');
-  fSim.add(sim.params, 'breakOnset', 0.1, 0.6, 0.01).name('breaking starts (slope)');
-  fSim.add(sim.params, 'breakFull', 0.2, 0.8, 0.01).name('breaking limit (slope)');
-  fSim.add(sim.params, 'breakRate', 0, 60, 1).name('breaking loss (1/s)');
-  fSim.add(sim.params, 'eddy', 0.03, 0.3, 0.005).name('eddy size (m)');
-  fSim.add(sim.params, 'eddyStir', 0, 3, 0.05).name('eddy stirring (x u\')');
-  fSim.add(sim.params, 'shedding', 0, 1, 0.01).name('vortex shedding (x leg speed)');
-  fSim.add(sim.params, 'largeEddy', 0, 1, 0.01).name('slow wake eddies (m)');
-  fSim.add(sim.params, 'turbForcing', 0, 3, 0.05).name('eddy push (x rho u\'^2)');
-  fSim.add(sim.params, 'breakToTurb', 0, 1, 0.05).name('breaking -> turbulence');
-  fSim.add(sim.params, 'breeze', 0, 0.003, 0.00005).name('breeze pressure (m)');
-  fSim.add(sim.params, 'windSpeed', 0, 4, 0.05).name('wind speed (m/s)');
-  fSim.add(sim.params, 'windAngle', 0, 360, 1).name('wind toward (deg)');
-  fSim.add({ measure: () => logSlope() }, 'measure').name('Measure slope (console)');
-  fSim.add({ bench: () => logBench() }, 'bench').name('Benchmark solver (console)');
-  fSim.add(params, 'simRate', ['auto', 60, 90, 120, 144, 165, 170, 240]).name('sim rate (Hz)').onChange(applyRate);
-  fSim.add(params, 'sleep').name('sleep when off screen').onChange((v) => { if (!v) sim.wake(); });
-  fSim.add(sim.params, 'substeps', 1, 8, 1);
-  fSim.add(sim.params, 'boundary', ['reflective', 'absorbing']).onChange(() => syncControls());
-  const cAbsW = fSim.add(sim.params, 'absorbWidth', 1, 32, 1).name('absorb width (tx)');
-  const cAbsS = fSim.add(sim.params, 'absorbStrength', 0, 1, 0.01).name('absorb strength');
-  fSim.add(params, 'pillars').onChange(applyPillars);
-  fSim.add(params, 'walls').name('courtyard walls').onChange(applyPillars);
-  const cK = fSim.add(readout, 'k').name('ω·dt (stable < 2)').listen().disable();
-  fSim.add(readout, 'steps').name('steps / frame').listen().disable();
-  fSim.add(readout, 'fps').listen().disable();
-  fSim.add(actions, 'reset').name('Still the water');
-  fSim.add(actions, 'stall').name('Stall 500 ms');
+  // A row of buttons for a choice (presets), instead of a dropdown. The
+  // property's own controller stays, hidden, as the source of truth.
+  {
+    const style = document.createElement('style');
+    style.textContent = `.lil-gui .rc-row { display: flex; flex-wrap: wrap; gap: 3px; padding: 3px var(--padding, 4px) 3px 8px; }
+      .lil-gui .rc-row button { flex: 1 1 var(--rc-basis, 28%); min-width: 0; height: var(--widget-height, 20px); border: none; border-radius: var(--widget-border-radius, 2px);
+        background: var(--widget-color); color: var(--text-color); font: inherit; cursor: pointer; padding: 0 2px; }
+      .lil-gui .rc-row button:hover { background: var(--hover-color); }
+      .lil-gui .rc-row button.on { background: var(--number-color, #2cc9ff); color: #111; }`;
+    document.head.appendChild(style);
+  }
+  // perRow: buttons per line (they wrap onto further lines).
+  function buttonRow(folder, obj, prop, options, labels = options, onChange = null, perRow = 3) {
+    const c = folder.add(obj, prop, options).hide();
+    if (onChange) c.onChange(onChange);
+    const row = document.createElement('div');
+    row.className = 'rc-row';
+    row.style.setProperty('--rc-basis', `${Math.floor(100 / perRow) - 6}%`);
+    const buttons = options.map((opt, i) => {
+      const b = document.createElement('button');
+      b.textContent = labels[i];
+      b.addEventListener('click', () => c.setValue(opt));
+      row.appendChild(b);
+      return b;
+    });
+    const refresh = () => buttons.forEach((b, i) => b.classList.toggle('on', obj[prop] === options[i]));
+    const update = c.updateDisplay.bind(c);
+    c.updateDisplay = () => { update(); refresh(); return c; };
+    c.onFinishChange(refresh);
+    c.domElement.after(row);
+    refresh();
+    return c;
+  }
 
-  const fImp = gui.addFolder('Impulses').close();
-  fImp.add(params, 'impactRadius', 0.03, 0.5, 0.01).name('impact radius (m)');
-  fImp.add(params, 'impactMomentum', 0, 3, 0.01).name('plant momentum (N s)');
-  fImp.add(params, 'liftMomentum', 0, 3, 0.01).name('lift momentum (N s)');
-  fImp.add(sim.params, 'plantTime', 0.01, 0.5, 0.01).name('plant / lift time (s)');
-  fImp.add(params, 'wadeRadius', 0.03, 0.5, 0.01).name('wade radius (m)');
-  fImp.add(params, 'wadeDepth', -0.5, 0, 0.005).name('wade depth');
-  fImp.add(params, 'drips');
-  fImp.add(params, 'dripRate', 0, 10, 0.1).name('drips / s');
-
-  const fSurf = gui.addFolder('Surface');
-  fSurf.add(params, 'amplitude', 0, 0.5, 0.005).name('amplitude (m)');
-  fSurf.add(params, 'displace').name('vertex displacement');
-  fSurf.add(params, 'chopMode', CHOP_MODES).name('ambient chop').onChange(() => syncControls());
-  fSurf.add(params, 'chop', 0, 1.5, 0.01).name('chop strength');
-  fSurf.add(params, 'chopChurn', 0, 3, 0.05).name('chop churn (x phys)');
-  fSurf.add(params, 'chopRide', 0, 3, 0.05).name('chop rides waves (x phys)');
-  fSurf.add(params, 'chopMod', 0, 3, 0.05).name('chop on crests (x phys)');
-  fSurf.add(params, 'patchiness', 0, 1, 0.01).name('gust patchiness');
-  fSurf.add(params, 'shelter', 0, 1, 0.01).name('shelter from edge and pillars');
-  fSurf.add(params, 'chopScale', 0.05, 3, 0.01).name('chop scale (1/m)');
-  fSurf.add(params, 'chopSpeed', 0, 0.3, 0.001).name('chop scroll');
-  const cPhase = fSurf.add(params, 'cs2Phase', 0.2, 3, 0.01).name('CS2 phase offset');
-  const cDisp = fSurf.add(params, 'cs2Displace', 0, 0.6, 0.005).name('CS2 tap parallax');
-
-  const fWater = gui.addFolder('Water');
-  fWater.add(params, 'look', Object.keys(LOOKS)).name('look preset').onChange((k) => {
+  // ---- right: the water
+  buttonRow(gui, params, 'look', Object.keys(LOOKS), Object.keys(LOOKS), (k) => {
     applyLook(k);
     // What floats is laid down anew for the look (film, oil sheen, leaves).
     sim.seedFilm(params.scum);
     sim.seedOil(params.oil, false);   // and clears the silt stirred up in the last look
     debris.seed(params.debris);
-    gui.controllersRecursive().forEach((c) => c.updateDisplay());
-  });
-  fWater.add(params, 'secchi', 0.1, 15, 0.01).name('Secchi depth (m)');
+    refreshControllers();
+  }, 3);
+
+  const fClutter = gui.addFolder('Surface clutter');
+  const fLeaves = fClutter.addFolder('Leaves & flecks');
+  fLeaves.add(params, 'debris', 0, 1024, 1).name('count (reseeds)').onChange((v) => debris.seed(v));
+  fLeaves.add(sim.params, 'windDrift', 0, 0.05, 0.005).name('wind drift (x wind speed)')
+    .onChange((v) => { waterU.uWindDrift.value = v; });
+  const fFoam = fClutter.addFolder('Foam');
+  fFoam.add(params, 'organics', 0, 1, 0.05).name('organics (foam life)');
+  fFoam.add(sim.params, 'foamLife').name('lifetime (s)').listen().disable();
+  fFoam.add(sim.params, 'foamCollapse', 0.2, 10, 0.1).name('froth collapse (s)');
+  fFoam.add(sim.params, 'foamYield', 0, 0.2, 0.005).name('per J/m2 (yield)');
+  fFoam.add(sim.params, 'airRise', 0.005, 0.5, 0.005).name('bubble rise speed (m/s)');
+  fFoam.add(sim.params, 'plungeDepth', 0.02, 0.3, 0.01).name('plunge depth (m)');
+  fFoam.add(sim.params, 'legU0', 0, 2, 0.05).name('leg foams above (m/s)');
+  fFoam.add(sim.params, 'legFoam', 0, 5, 0.05).name('leg wake foam');
+  fFoam.add(sim.params, 'legSat', 1, 5, 0.1).name('leg foam saturates at (m/s)');
+  fFoam.add(sim.params, 'wallW0', 0, 0.3, 0.005).name('wall slap onset (m/s)');
+  fFoam.add(sim.params, 'wallFoam', 0, 100, 1).name('wall slap foam');
+  const fSilt = fClutter.addFolder('Silt');
+  fSilt.add(sim.params, 'siltSettle', 0.0005, 0.02, 0.0005).name('settling (m/s)');
+  fSilt.add(sim.params, 'siltStir', 0, 1500, 10).name('stirred by a leg');
+  fSilt.add(sim.params, 'siltPuff', 0, 600, 10).name('per footfall');
+  const fOil = fClutter.addFolder('Oil sheen');
+  fOil.add(params, 'oil', 0, 1000, 10).name('thickness (nm, reseeds)').onChange((v) => sim.seedOil(v));
+  const fFilm = fClutter.addFolder('Algae film (WIP)');
+  fFilm.add(params, 'scum', 0, 1, 0.05).name('coverage (reseeds)').onFinishChange((v) => sim.seedFilm(v));   // on release: a reseed stirs for ~0.5 s
+  fFilm.add(sim.params, 'filmSpread', 0, 0.01, 0.0005).name('spreading (m2/s)');
+  fFilm.add(sim.params, 'filmStiff', 0, 0.1, 0.005).name('stiffness (m2/s)');
+  fFilm.add(sim.params, 'filmGrip', 0, 1, 0.05).name('wind grip on dense scum');
+  fFilm.add(waterU.uFilmDamp, 'value', 0, 1, 0.05).name('calms chop');
+
+  const fWater = gui.addFolder('Water optics');
+  fWater.add(params, 'secchi', 0.03, 15, 0.01).name('Secchi depth (m)');
   fWater.add(params, 'backscatter', 0.005, 0.1, 0.001).name('backscatter (mud)');
   fWater.add(params, 'refraction', 0, 3, 0.01).name('refraction (x Snell)');
   fWater.add(params, 'chroma', 0, 20, 0.1).name('dispersion (x phys)');
   fWater.add(params, 'reflection', REFLECTION_MODES);
 
-  const fLight = gui.addFolder('Light');
-  fLight.add(params, 'sunAzimuth', 0, 360, 1).name('sun azimuth').onFinishChange(relight);
-  fLight.add(params, 'sunElevation', 2, 89, 1).name('sun elevation').onFinishChange(relight);
-  fLight.add(params, 'cloudCover', 0, 1, 0.01).name('cloud cover').onFinishChange(relight);
-  fLight.add(params, 'skyC', 0.04, 0.4, 0.005).name('sky brightness (clear-sky C)').onFinishChange(relight);
-  fLight.add(params, 'specPower', 1000, 60000, 100).name('sun lobe power');
-  fLight.add(params, 'capillary', 0, 0.15, 0.001).name('capillary slope (rms)');
-  fLight.add(params, 'causticStrength', 0, 3, 0.01).name('reflected light focusing (x phys)');
-  const fClutter = gui.addFolder('Surface clutter').close();
-  fClutter.add(params, 'scum', 0, 1, 0.05).name('algae film (WIP, reseeds)').onChange((v) => sim.seedFilm(v));
-  fClutter.add(sim.params, 'windDrift', 0, 0.05, 0.005).name('wind drift (x wind speed)')
-    .onChange((v) => { waterU.uWindDrift.value = v; });
-  fClutter.add(sim.params, 'filmSpread', 0, 0.01, 0.0005).name('film spreading (m2/s)');
-  fClutter.add(sim.params, 'filmStiff', 0, 0.1, 0.005).name('film stiffness (m2/s)');
-  fClutter.add(waterU.uFilmDamp, 'value', 0, 1, 0.05).name('film calms chop');
-  fClutter.add(sim.params, 'siltSettle', 0.0005, 0.02, 0.0005).name('silt settling (m/s)');
-  fClutter.add(sim.params, 'siltStir', 0, 1500, 10).name('silt stirred by a leg');
-  fClutter.add(sim.params, 'siltPuff', 0, 600, 10).name('silt per footfall');
-  fClutter.add(sim.params, 'foamYield', 0, 0.2, 0.005).name('foam per J/m2 (yield)');
-  fClutter.add(sim.params, 'airRise', 0.005, 0.5, 0.005).name('bubble rise speed (m/s)');
-  fClutter.add(sim.params, 'plungeDepth', 0.02, 0.3, 0.01).name('plunge depth (m)');
-  fClutter.add(sim.params, 'legU0', 0, 2, 0.05).name('leg foams above (m/s)');
-  fClutter.add(sim.params, 'legFoam', 0, 5, 0.05).name('leg wake foam');
-  fClutter.add(sim.params, 'legSat', 1, 5, 0.1).name('leg foam saturates at (m/s)');
-  fClutter.add(sim.params, 'wallW0', 0, 0.3, 0.005).name('wall slap onset (m/s)');
-  fClutter.add(sim.params, 'wallFoam', 0, 100, 1).name('wall slap foam');
-  fClutter.add(params, 'organics', 0, 1, 0.05).name('organics (foam life)');
-  fClutter.add(sim.params, 'foamCollapse', 0.2, 10, 0.1).name('froth collapse (s)');
-  fClutter.add(sim.params, 'foamLife').name('foam lifetime (s)').listen().disable();
-  fClutter.add(params, 'oil', 0, 1000, 10).name('oil sheen thickness (nm, reseeds)').onChange((v) => sim.seedOil(v));
-  fClutter.add(params, 'debris', 0, 1024, 1).name('leaves and flecks (reseeds)').onChange((v) => debris.seed(v));
+  const fWade = gui.addFolder('Wading & stirring').close();
+  buttonRow(fWade, params, 'wadeStyle', ['Classic', 'Wade'], ['Classic (follows pointer)', 'Wade (speed-limited)'], null, 2);
+  fWade.add(params, 'wadeMaxSpeed', 0.3, 3, 0.05).name('wade top speed (m/s)');
+  fWade.add(params, 'wadeRadius', 0.03, 0.5, 0.01).name('wade radius (m)');
+  fWade.add(params, 'wadeDepth', -0.5, 0, 0.005).name('wade depth');
+  fWade.add(params, 'impactMomentum', 0, 3, 0.01).name('plant momentum (N s)');
+  fWade.add(params, 'liftMomentum', 0, 3, 0.01).name('lift momentum (N s)');
+  fWade.add(sim.params, 'plantTime', 0.01, 0.5, 0.01).name('plant / lift time (s)');
+  fWade.add(params, 'impactRadius', 0.03, 0.5, 0.01).name('impact radius (m)');
+  fWade.add(sim.params, 'maxWadeSpeed', 0.2, 3, 0.05).name('wake saturates at (m/s)');
+  fWade.add(sim.params, 'eddyStir', 0, 3, 0.05).name("eddy stirring (x u')");
+  fWade.add(sim.params, 'shedding', 0, 1, 0.01).name('vortex shedding (x leg speed)');
+  fWade.add(sim.params, 'largeEddy', 0, 1, 0.01).name('slow wake eddies (m)');
+  fWade.add(sim.params, 'eddy', 0.03, 0.3, 0.005).name('eddy size (m)');
+  fWade.add(sim.params, 'turbForcing', 0, 3, 0.05).name("eddy push (x rho u'^2)");
+  fWade.add(params, 'drips');
+  fWade.add(params, 'dripRate', 0, 10, 0.1).name('drips / s');
+
   const fWet = gui.addFolder('Wet stone').close();
   fWet.add(waterLightU.rcMeniscusH, 'value', 0, 0.01, 0.0005).name('meniscus height (m)');
   fWet.add(waterLightU.rcContact, 'value', 0, 1, 0.05).name('contact shading');
   fWet.add(waterLightU.rcWetBand, 'value', 0, 0.6, 0.01).name('damp band (m)');
   fWet.add(waterLightU.rcFilmBand, 'value', 0, 0.15, 0.005).name('film band (m)');
   fWet.add(waterLightU.rcBiofilm, 'value', 0, 1, 0.01).name('biofilm');
-  fLight.add(causticVol.params, 'dispersion').name('caustic dispersion (RGB)');
-  fLight.add(causticVol.params, 'phaseG', 0.8, 0.99, 0.001).name('scattering mean cosine g');
-  fLight.add(params, 'reflectedLight', 0, 5, 0.01).name('reflected light (x phys)');
-  fLight.add({ audit: () => { auditIn = 1; } }, 'audit').name('Audit caustics (console)');
+
+  // ---- left: lighting and wind
+  const fLight = guiL.addFolder('Light').close();
+  fLight.add(params, 'sunAzimuth', 0, 360, 1).name('sun azimuth').onFinishChange(relight);
+  fLight.add(params, 'sunElevation', 2, 89, 1).name('sun elevation').onFinishChange(relight);
+  fLight.add(params, 'cloudCover', 0, 1, 0.01).name('cloud cover').onFinishChange(relight);
+  fLight.add(params, 'skyC', 0.04, 0.4, 0.005).name('sky brightness (clear-sky C)').onFinishChange(relight);
+  fLight.add(params, 'exposure', 0.2, 3, 0.01);
   fLight.add(params, 'glare', 0, 3, 0.05).name('glare (x measured PSF)');
   fLight.add(params, 'displayWhite', 0.5, 4, 0.05).name('display white (glare above)');
-  fLight.add(params, 'exposure', 0.2, 3, 0.01);
+  fLight.add(params, 'specPower', 1000, 60000, 100).name('sun lobe power');
+  const fUnder = fLight.addFolder('Underwater & reflected light');
+  fUnder.add(causticVol.params, 'dispersion').name('caustic dispersion (RGB)');
+  fUnder.add(causticVol.params, 'phaseG', 0.8, 0.99, 0.001).name('scattering mean cosine g');
+  fUnder.add(params, 'reflectedLight', 0, 5, 0.01).name('reflected light (x phys)');
+  fUnder.add(params, 'causticStrength', 0, 3, 0.01).name('reflected light focusing (x phys)');
+  fUnder.add({ audit: () => { auditIn = 1; } }, 'audit').name('Audit caustics (console)');
 
-  const fView = gui.addFolder('View');
-  fView.add(params, 'profile').name('GPU profiler overlay').onChange((v) => {
+  const fWind = guiL.addFolder('Waves & wind').close();
+  fWind.add(sim.params, 'windSpeed', 0, 4, 0.05).name('wind speed (m/s)');
+  fWind.add(sim.params, 'windAngle', 0, 360, 1).name('wind toward (deg)');
+  fWind.add(sim.params, 'breeze', 0, 0.003, 0.00005).name('breeze pressure (m)');
+  fWind.add(params, 'patchiness', 0, 1, 0.01).name('gust patchiness');
+  fWind.add(params, 'shelter', 0, 1, 0.01).name('shelter from edge and pillars');
+  fWind.add(params, 'amplitude', 0, 0.5, 0.005).name('amplitude (m)');
+  fWind.add(params, 'displace').name('vertex displacement');
+  fWind.add(params, 'chopMode', CHOP_MODES).name('ambient chop').onChange(() => syncControls());
+  fWind.add(params, 'chop', 0, 1.5, 0.01).name('chop strength');
+  fWind.add(params, 'chopChurn', 0, 3, 0.05).name('chop churn (x phys)');
+  fWind.add(params, 'chopRide', 0, 3, 0.05).name('chop rides waves (x phys)');
+  fWind.add(params, 'chopMod', 0, 3, 0.05).name('chop on crests (x phys)');
+  fWind.add(params, 'chopScale', 0.05, 3, 0.01).name('chop scale (1/m)');
+  fWind.add(params, 'chopSpeed', 0, 0.3, 0.001).name('chop scroll');
+  const cPhase = fWind.add(params, 'cs2Phase', 0.2, 3, 0.01).name('CS2 phase offset');
+  const cDisp = fWind.add(params, 'cs2Displace', 0, 0.6, 0.005).name('CS2 tap parallax');
+  fWind.add(params, 'capillary', 0, 0.15, 0.001).name('capillary slope (rms)');
+
+  const fScene = guiL.addFolder('Scene & camera').close();
+  buttonRow(fScene, params, 'preset', ['', ...Object.keys(PRESETS)], ['free', ...Object.keys(PRESETS)], applyPreset);
+  fScene.add(actions, 'eyeLevel').name('Camera: eye level');
+  fScene.add(actions, 'topDown').name('Camera: top-down (debug)');
+  fScene.add(params, 'pillars').onChange(applyPillars);
+  fScene.add(params, 'walls').name('courtyard walls').onChange(applyPillars);
+  fScene.add(params, 'stress').name('stress scene').onChange((v) => { stressGroup.visible = v; });
+
+  const fSim = guiL.addFolder('Simulation (advanced)').close();
+  fSim.add(sim.params, 'damping', 0, 5, 0.01).name('damping (1/s)');
+  fSim.add(sim.params, 'longWave').name('long waves (shallow-water bulk)');
+  fSim.add(sim.params, 'breakOnset', 0.1, 0.6, 0.01).name('breaking starts (slope)');
+  fSim.add(sim.params, 'breakFull', 0.2, 0.8, 0.01).name('breaking limit (slope)');
+  fSim.add(sim.params, 'breakRate', 0, 60, 1).name('breaking loss (1/s)');
+  fSim.add(sim.params, 'breakToTurb', 0, 1, 0.05).name('breaking -> turbulence');
+  fSim.add(params, 'simRate', ['auto', 60, 90, 120, 144, 165, 170, 240]).name('sim rate (Hz)').onChange(applyRate);
+  fSim.add(sim.params, 'substeps', 1, 8, 1);
+  fSim.add(sim.params, 'boundary', ['reflective', 'absorbing']).onChange(() => syncControls());
+  const cAbsW = fSim.add(sim.params, 'absorbWidth', 1, 32, 1).name('absorb width (tx)');
+  const cAbsS = fSim.add(sim.params, 'absorbStrength', 0, 1, 0.01).name('absorb strength');
+  fSim.add(params, 'sleep').name('sleep when off screen').onChange((v) => { if (!v) sim.wake(); });
+  const cK = fSim.add(readout, 'k').name('ω·dt (stable < 2)').listen().disable();
+  fSim.add(readout, 'steps').name('steps / frame').listen().disable();
+  fSim.add(readout, 'fps').listen().disable();
+  fSim.add(actions, 'reset').name('Still the water');
+  fSim.add({ measure: () => logSlope() }, 'measure').name('Measure slope (console)');
+  fSim.add({ bench: () => logBench() }, 'bench').name('Benchmark solver (console)');
+
+  const fDebug = guiL.addFolder('Debug & performance').close();
+  fDebug.add(params, 'view', VIEWS).name('view mode');
+  fDebug.add(params, 'profile').name('GPU profiler overlay').onChange((v) => {
     prof.enabled = v;
     profEl.style.display = v ? 'block' : 'none';
   });
-  fView.add(params, 'stress').name('stress scene').onChange((v) => { stressGroup.visible = v; });
-  fView.add(params, 'traceMode', { 'both traced': 0, 'refraction untraced': 1, 'reflection untraced': 2, 'neither traced': 3 }).name('traces (debug)');
-  fView.add(params, 'costOff', 0, 63, 1).name('cost off bits (debug)');
-  fView.add(params, 'mirrorMinAngle', 0, 5, 0.1).name('reflect objects above (deg)').onFinishChange(assignMirrorLayer);
-  fView.add(params, 'view', VIEWS).name('mode');
-  fView.add(actions, 'eyeLevel').name('Camera: eye level');
-  fView.add(actions, 'topDown').name('Camera: top-down (debug)');
-  fView.add(params, 'preset', ['', ...Object.keys(PRESETS)]).name('camera preset').onChange(applyPreset);
-  fView.add(params, 'causticEvery', 1, 4, 1).name('underwater light every N frames');
-  fView.add(params, 'underScale', 0.25, 1, 0.05).name('refraction pass resolution').onChange(() => resize());
+  fDebug.add(params, 'traceMode', { 'both traced': 0, 'refraction untraced': 1, 'reflection untraced': 2, 'neither traced': 3 }).name('traces');
+  fDebug.add(params, 'costOff', 0, 63, 1).name('cost off bits');
+  fDebug.add(params, 'mirrorMinAngle', 0, 5, 0.1).name('reflect objects above (deg)').onFinishChange(assignMirrorLayer);
+  fDebug.add(params, 'causticEvery', 1, 4, 1).name('underwater light every N frames');
+  fDebug.add(params, 'underScale', 0.25, 1, 0.05).name('refraction pass resolution').onChange(() => resize());
   const scaleCtl = { renderScale };
-  fView.add(scaleCtl, 'renderScale', 0.5, 1, 0.05).name('render scale (x pixel ratio)').onChange((v) => {
+  fDebug.add(scaleCtl, 'renderScale', 0.5, 1, 0.05).name('render scale (x pixel ratio)').onChange((v) => {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2) * v);
     resize();
   });
+  fDebug.add(actions, 'stall').name('Stall 500 ms');
+
+  // Open or closed, remembered per folder (this browser only; the defaults
+  // above when there's nothing stored or storage is blocked).
+  for (const g of guis) {
+    for (const f of g.foldersRecursive()) {
+      const path = [];
+      for (let n = f; n; n = n.parent) path.unshift(n._title);
+      const key = `water-gui:${path.join('/')}`;
+      try {
+        const v = localStorage.getItem(key);
+        if (v === 'open') f.open(); else if (v === 'closed') f.close();
+      } catch { /* storage blocked: keep the default */ }
+      f._storeKey = key;
+    }
+    g.onOpenClose((changed) => {
+      if (!changed._storeKey) return;
+      try { localStorage.setItem(changed._storeKey, changed._closed ? 'closed' : 'open'); } catch { /* ignore */ }
+    });
+  }
 
   // Reset buttons: a small ↺ beside every setting (back to its value at page
   // load: the default, or the URL's override), and "Reset all" at the top.
@@ -1238,10 +1405,9 @@ async function main() {
     const style = document.createElement('style');
     style.textContent = `.lil-gui .rc-reset { flex: none; width: 18px; margin-left: 3px; padding: 0; border: none;
       background: none; color: var(--text-color); opacity: 0.35; cursor: pointer; font-size: 12px; line-height: 1; }
-      .lil-gui .rc-reset:hover { opacity: 1; }
-      .lil-gui .controller.function .rc-reset { display: none; }`;
+      .lil-gui .rc-reset:hover { opacity: 1; }`;
     document.head.appendChild(style);
-    for (const c of gui.controllersRecursive()) {
+    for (const c of allControllers()) {
       if (typeof c.initialValue === 'function' || c._disabled) continue;
       const b = document.createElement('button');
       b.className = 'rc-reset';
@@ -1250,7 +1416,18 @@ async function main() {
       b.addEventListener('click', (e) => { e.stopPropagation(); c.reset(); });
       c.domElement.appendChild(b);
     }
-    gui.add({ resetAll: () => gui.reset() }, 'resetAll').name('↺ Reset all settings');
+    gui.add({ resetAll: () => guis.forEach((g) => g.reset()) }, 'resetAll').name('↺ Reset all settings');
+    // Every setting change goes into the session log (with the value before
+    // it, so a replay can start from the settings the window started with).
+    const prevVal = new Map(allControllers().map((c) => [c, c.getValue()]));
+    for (const g of guis) {
+      g.onChange(({ controller, property, value }) => {
+        if (typeof value === 'function' || typeof value === 'object') return;
+        const prev = prevVal.get(controller);
+        prevVal.set(controller, value);
+        pushLog([+(performance.now() / 1000).toFixed(3), 's', property, value, controller._name, prev]);
+      });
+    }
     // Put it first.
     const all = gui.children[gui.children.length - 1];
     gui.$children.prepend(all.domElement);
@@ -1265,21 +1442,35 @@ async function main() {
     if (e.key === '`') { telemetry.toggle(); return; }
     if (e.key === 'h' || e.key === 'H') {
       const f = (v) => v.toArray().map((x) => +x.toFixed(3));
+      // Settings as they were when the window starts: the current ones, with
+      // anything changed inside the window put back to its value before the
+      // first change (the 's' events then replay the changes).
       const changed = {};
-      for (const c of gui.controllersRecursive()) {
+      for (const c of allControllers()) {
         const v = c.getValue();
         if (typeof v !== 'function' && typeof v !== 'object' && v !== c.initialValue) changed[c.property] = v;
       }
+      const seen = new Set();
+      for (const e of inputLog) {
+        if (e[1] !== 's' || seen.has(e[2])) continue;
+        seen.add(e[2]);
+        if (e[5] !== undefined) changed[e[2]] = e[5];
+      }
       // Moves thinned to 60 per second (a 165 Hz mouse makes a paste too long
-      // to send); presses and releases always kept.
+      // to send); everything else kept.
       const events = [];
       let lastMove = -1;
       for (const e of inputLog) {
         if (e[1] === 'm' && e[0] - lastMove < 1 / 60) continue;
         if (e[1] === 'm') lastMove = e[0];
-        events.push(e.length > 2 ? [e[0], e[1], +e[2].toFixed(2), +e[3].toFixed(2)] : e);
+        events.push((e[1] === 'd' || e[1] === 'm') ? [e[0], e[1], +e[2].toFixed(2), +e[3].toFixed(2)] : e);
       }
-      const rec = { eye: f(camera.position), aim: f(controls.target), settings: changed, events, telemetry: telemetry.log };
+      // The camera at the window's start (its first camera event), so the
+      // replay opens where the session did.
+      const firstCam = events.find((e) => e[1] === 'c');
+      const eye = firstCam ? firstCam.slice(2, 5) : f(camera.position);
+      const aim = firstCam ? firstCam.slice(5, 8) : f(controls.target);
+      const rec = { eye, aim, endEye: f(camera.position), endAim: f(controls.target), settings: changed, events, telemetry: telemetry.log };
       const json = JSON.stringify(rec);
       const name = `water-session-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.json`;
       console.log(`[input] ${events.length} events over ${events.length ? (events[events.length - 1][0] - events[0][0]).toFixed(1) : 0} s -> ${name}`);
@@ -1307,11 +1498,11 @@ async function main() {
     const i = Number(e.key) - 1;
     if (!(i >= 0 && i < VIEW_KEYS.length)) return;
     params.view = VIEW_NAMES[VIEW_KEYS[i]];
-    gui.controllersRecursive().forEach((c) => c.updateDisplay());
+    refreshControllers();
   });
 
   if (params.capture) {
-    gui.hide();
+    guis.forEach((g) => g.hide());
     document.getElementById('hint').style.display = 'none';
   }
 
@@ -1395,6 +1586,7 @@ async function main() {
         wading = false;
         wadeTo(null);
       }
+      advanceLeg(1 / 60);
       sim.update(1 / 60);
       debris.update(1 / 60, i / 60, debrisLegs());
       if (i === 0) filmSeeded = sim.measureFlow().film;
@@ -1519,6 +1711,10 @@ async function main() {
   const debugView = params.view >= 1 && params.view <= 3;
   if (debugView) {
     // Raw buffer views: straight to the canvas, no tonemapping or bloom.
+    // (The sim and underwater-light passes leave their own target bound;
+    // without resetting it these views drew off screen: a blank canvas.)
+    water.visible = true;
+    renderer.setRenderTarget(null);
     renderer.render(scene, camera);
   } else {
     // The water's two views of the scene, both without the water: below
@@ -1660,6 +1856,7 @@ async function main() {
       );
     }
 
+    logCamera();
     prof.mark('sim');
     // Sleep tier: off screen (the pool and its reflections can't be seen),
     // the sim stops; it catches up by damping when it comes back.
@@ -1668,6 +1865,7 @@ async function main() {
       if (_frustum.intersectsBox(poolBox)) sim.wake(); else sim.sleep();
     }
     if (!params.capture) {
+      advanceLeg(Math.min(dt, 0.1));
       sim.update(dt);
       if (!sim.asleep) debris.update(Math.min(dt, 0.05), sim.time, debrisLegs());
     }

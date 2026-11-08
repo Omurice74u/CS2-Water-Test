@@ -7,7 +7,6 @@ precision highp int;
 
 uniform sampler2D uState;
 uniform float uSimAlpha;       // between the last two sim steps (wsH)
-uniform sampler2D uMask;
 uniform sampler2D uWaterN;     // tangent-space normal (RGB) + height (A), tiling
 
 uniform sampler2D uMirror;     // scene above the water from the mirrored camera
@@ -34,7 +33,7 @@ uniform float uShadowBias;
 #include <sun_pcss>
 
 uniform vec2 uPoolSize;        // metres
-uniform sampler2D uDebrisMask;  // debris.js: 1 where a leaf or fleck covers the water (pool uv)
+uniform sampler2D uDebrisMask;  // debris.js: R 1 where a leaf or fleck covers the water, G slow wake-eddy speed x 10 (pool uv)
 uniform vec2 uTexel;           // 1 / sim size
 uniform float uMPT;            // metres per texel
 uniform float uAmp;
@@ -206,15 +205,16 @@ float linDepth(float d) {
   return (2.0 * uNear * uFar) / (uFar + uNear - z * (uFar - uNear));
 }
 
-float sunVisibility(vec3 wp) {
+float sunVisibilityN(vec3 wp, int nSearch, int nFilter, float phiOffset) {
   vec4 sc = uSunShadowMatrix * vec4(wp, 1.0);
   vec3 c = sc.xyz / sc.w;
   if (c.x < 0.0 || c.x > 1.0 || c.y < 0.0 || c.y > 1.0 || c.z > 1.0) return 1.0;
   c.z += uShadowBias;
   // The sun's penumbra, widening with distance from the occluder (sun-pcss.glsl).
-  // Light tap counts: the shadow on the water body is softened by the scattering under it.
-  return sunPcssN(uSunShadow, c, vec3(0.0, 1.0, 0.0), sunIGN(gl_FragCoord.xy) * 6.2831853, 4, 6);
+  return sunPcssN(uSunShadow, c, vec3(0.0, 1.0, 0.0), (sunIGN(gl_FragCoord.xy) + phiOffset) * 6.2831853, nSearch, nFilter);
 }
+// At the surface (the glint, film, foam): light tap counts.
+float sunVisibility(vec3 wp) { return sunVisibilityN(wp, 4, 6, 0.0); }
 
 // Parallax-corrected probe lookup against the courtyard's bounds, so wall
 // reflections line up with the walls instead of sliding with the camera.
@@ -271,7 +271,28 @@ void main() {
   vec2 filmSlope;
   float filmDepth;
   float filmGrain;
-  float film = wfFilm(vWorld.xz, filmC, flowHere, filmSlope, filmDepth, filmGrain);
+  wfChurn = sqrt(max(s.b, 0.0));   // the sim's turbulence u' (m/s): churned scum shreds
+  wfChurnSlow = 0.1 * texture(uDebrisMask, vSimUv).g;   // the slow wake eddies, lasting seconds (debris.js churnMat)
+  float filmW = wfFilm(vWorld.xz, filmC, flowHere, filmSlope, filmDepth, filmGrain);
+  // The film as a Kubelka-Munk layer (see the floating-film shading below):
+  // one pigment, chlorophyll, which absorbs red and blue, so a bloom has one
+  // hue and varies in density. Optical thickness SX from the concentration
+  // and its clumping; reflectance over black R0 and transmittance T tend to
+  // the layer's own R_inf as it thickens; pressed mats a little darker.
+  vec3 filmR0 = vec3(0.0);
+  vec3 filmT = vec3(1.0);
+  if (filmC > 0.001) {
+    // Scum, not a fresh bloom: old algae with detritus and pollen, golden
+    // olive (CS2's scum; the pale scum in sebastian-schuster), in places
+    // fresher and greener.
+    vec3 rInf = mix(WF_R_SCUM, WF_R_FRESH, 0.5 * smoothstep(0.55, 0.9, wfTint.x)) * mix(0.9, 1.08, wfTint.z)
+              * mix(1.0, 0.72, max(clamp((tr.b - 0.9) / 0.5, 0.0, 1.0), 0.8 * wfRidge));   // pressed and piled scum: darker
+    rInf = mix(rInf, vec3(0.36, 0.32, 0.15), 0.6 * wfFlake);     // pale flakes and strands
+    rInf = mix(rInf, vec3(0.1, 0.09, 0.04), 0.35 * wfOutline);   // darker scraps along some flake edges (older, decayed scum)
+    filmT = wfLayer(WF_SX * filmC * filmW, rInf, filmR0);
+  }
+  // How much of what's under and reflected in the water the film hides.
+  float film = filmC > 0.001 ? 1.0 - filmT.g * filmT.g : 0.0;
   float foamShade;
   float foam = wfFoam(vWorld.xz, tr.a, flowHere, foamShade);
   bool filmSolid = max(film, foam) > 0.995;   // nothing below or reflected shows: skip the traces
@@ -476,14 +497,15 @@ void main() {
   // shadows land on the water itself, not only on the floor.
   vec3 decay = exp(-cL * pathLen);
   float bedZ = pathLen * max(-T.y, 0.05);
-  // Floating leaves shade the water under them too. The light scattered back
-  // from depth z along the refracted view entered the surface upstream along
-  // the refracted sun, so the shadow falls on the water beside the leaf,
-  // offset away from the sun: at P + (view drift - sun drift) z. Averaged
-  // over three depths spread as the scattering's weight exp(-(c/|T.y| + Kd) z)
-  // (and not below the bed), so it softens with depth, and silt, which
-  // shortens that depth, pulls it in close and sharp under the leaf.
-  float leafLit = 1.0;
+  // Shadows on the water body (pillars, walls, floating leaves). The light
+  // scattered back from depth z along the refracted view entered the surface
+  // upstream along the refracted sun, so a shadow falls on the water offset
+  // away from the sun: at P + (view drift - sun drift) z. Averaged over three
+  // depths spread as the scattering's weight exp(-(c/|T.y| + Kd) z) (and not
+  // below the bed), so it softens with depth; silt and mud, which shorten
+  // that depth, keep it crisp and in place (reference/Videos/frames2 00121).
+  // The surface's own sunVis stays for what lies on it (glint, film, foam).
+  float bodySun = sunVis;
   {
     vec3 Ts = refract(-L, vec3(0.0, 1.0, 0.0), 1.0 / 1.333);
     vec2 drift = T.xz / max(-T.y, 0.05) - Ts.xz / max(-Ts.y, 0.05);
@@ -493,9 +515,15 @@ void main() {
       float z = min(zMean * (i == 0 ? 0.3 : i == 1 ? 1.0 : 2.2), bedZ);
       cover += textureLod(uDebrisMask, (vWorld.xz + drift * z) / uPoolSize + 0.5, 0.0).r;
     }
-    leafLit = 1.0 - cover / 3.0;
+    // Pillars and walls from the shadow map, at two depths only (each lookup
+    // costs ~0.05 ms): the shallowest sits nearly at the surface, so the
+    // surface's own visibility stands in for it; the two deeper ones merge
+    // into one lookup at their mean depth.
+    vec2 at = vWorld.xz + drift * min(1.6 * zMean, bedZ);
+    float deep = (uCostOff & 8) != 0 ? 1.0 : sunVisibilityN(vec3(at.x, vWorld.y, at.y), 2, 4, 0.5);
+    bodySun = (sunVis + 2.0 * deep) / 3.0 * (1.0 - cover / 3.0);
   }
-  vec3 eIn = uSunColor * ((1.0 - wsFresnel(L.y)) * max(L.y, 0.0) * sunVis * leafLit) + uSkyIrr * 0.934;
+  vec3 eIn = uSunColor * ((1.0 - wsFresnel(L.y)) * max(L.y, 0.0) * bodySun) + uSkyIrr * 0.934;
   vec3 bodyLight = rrsL * eIn;
   vec3 body = bed * decay + bodyLight * (1.0 - decay * exp(-kdL * bedZ));
 
@@ -519,7 +547,7 @@ void main() {
   float mtPrev = 0.0;
   float mt = 0.0;
   float mdt = 0.03;
-  bool reflTrace = uTraceMode != 2 && uTraceMode != 3 && !filmSolid;
+  bool reflTrace = uTraceMode != 2 && uTraceMode != 3 && foam <= 0.995;
   // 20 steps growing 1.28x from 3 cm reach ~15 m: past the farthest thing in
   // the courtyard (32 steps at 1.2x reached ~50 m for nothing).
   for (int i = 0; i < 20; i++) {
@@ -651,47 +679,25 @@ void main() {
     oilTint = fresC / max(fres, 1e-4);
     glint *= wfOilReflectance(clamp(dot(-V, H), 0.0, 1.0), oilT) / max(wsFresnel(dot(-V, H)), 1e-4);
   }
-  vec3 col = body * ((1.0 - fresC) * INV_N2) + refl * fresC + glint;
-
-  // --- floating film ------------------------------------------------------
-  // An algae mat on the surface replaces what the water shows (its
-  // reflection and the view into it): matte, riding the waves with its own
-  // relief, lit by the sun where the surface is lit and by the sky. Thicker
-  // (pressed) mats are a little darker. Wet leaves and scum have a faint,
-  // broad gloss.
-  if (film > 0.0) {
-    // The mat rides the smooth (sim) surface, not the chop, with its own
-    // clumps on it: a dense mat damps the ripples under it.
-    vec3 nBase = normalize(mix(n, rip, filmC));
-    vec3 nf = normalize(vec3(nBase.x - filmSlope.x, nBase.y, nBase.z - filmSlope.y));
-    float ndl = max(dot(nf, L), 0.0);
-    // Colour (references, Algea/): thin film and the crevices between clumps
-    // are dark olive (little algae over dark water, and shaded); thick clump
-    // crowns are lime to chartreuse. Pressed mats are a little darker.
-    float thick = clamp(0.35 * filmDepth + 0.65 * filmGrain, 0.0, 1.0);
-    // Hue and tone vary across the mat (references): yellow-lime to emerald
-    // over ~1 m, older olive-brown patches over ~15 cm, clump-to-clump
-    // brightness.
-    const vec3 LIME = vec3(0.26, 0.31, 0.04);
-    const vec3 EMERALD = vec3(0.10, 0.19, 0.05);
-    const vec3 OLIVE = vec3(0.13, 0.12, 0.04);
-    vec3 crown = mix(LIME, EMERALD, smoothstep(0.25, 0.75, wfTint.x));
-    crown = mix(crown, OLIVE, 0.75 * smoothstep(0.6, 0.9, wfTint.y));
-    crown *= mix(0.78, 1.15, wfTint.z);
-    vec3 albedo = mix(uFilmAlbedo * vec3(0.45, 0.5, 0.45), crown, thick)
-                * mix(1.0, 0.8, clamp(tr.b - 1.0, 0.0, 1.0));
-    // Self-shading: crevices see less sky and get less sun past their rims.
-    float ao = 1.0 - 0.45 * wfCavity;
-    vec3 eFilm = uSunColor * (ndl * sunVis * mix(1.0, 0.65, wfCavity)) + uSkyIrr * ao;
-    // Wet algae: small, fairly sharp highlights on the bump crowns (a slimy
-    // surface, Blinn ~150), weaker in the crevices.
-    vec3 hf = normalize(L - V);
-    const float GLOSS = 150.0;
-    float spec = (GLOSS + 2.0) * 0.15915494 * pow(max(dot(nf, hf), 0.0), GLOSS)
-               * wsFresnel(dot(-V, hf)) / (4.0 * max(dot(nf, -V), 0.1)) * (0.3 + 0.7 * filmGrain);
-    vec3 filmCol = albedo * 0.31830989 * eFilm + uSunColor * (sunVis * ndl * spec);
-    col = mix(col, filmCol, film);
+  // Floating film (algae scum): it lies just under the air-water surface, so
+  // the surface's reflection and glint stay on top of it (reference: CS2's
+  // scum, shengnan-gao, sara-pashakhanlou), and what it sends up leaves
+  // through the surface like the water body, x (1 - F) / n^2. Below the
+  // surface it's the Kubelka-Munk layer computed above: its own reflectance
+  // lit by the light that got in (sun past the surface's shadow, and sky),
+  // plus the water body seen through it twice.
+  vec3 under = body;
+  if (filmC > 0.001) {
+    // Floating leaves shade the scum right under them: it lies within
+    // millimetres of the surface, so the shadow sits just beside the leaf,
+    // offset away from the sun by the leaf's curl, and is crisp (the leaf mask).
+    vec3 TsF = refract(-L, vec3(0.0, 1.0, 0.0), 1.0 / 1.333);
+    vec2 atF = vWorld.xz - TsF.xz / max(-TsF.y, 0.05) * 0.015;   // leaves curl up ~1-2 cm at the edges
+    float leafShade = 1.0 - textureLod(uDebrisMask, atF / uPoolSize + 0.5, 0.0).r;
+    vec3 eFilm = uSunColor * ((1.0 - wsFresnel(L.y)) * max(L.y, 0.0) * sunVis * leafShade) + uSkyIrr * 0.934;
+    under = body * filmT * filmT + filmR0 * 0.31830989 * eFilm;
   }
+  vec3 col = under * ((1.0 - fresC) * INV_N2) + refl * fresC + glint;
 
   // --- foam ------------------------------------------------------------------
   // Bubbles: a diffuse white scatterer on top of water and film, lit like
@@ -711,11 +717,22 @@ void main() {
     float ndlF = max(dot(nFoam, L), 0.0);
     // Brightness from wfFoam: denser froth is whiter (more bubble walls
     // scatter); thin foam and lone bubbles are greyer.
-    // Cream, not pure white: the bubble walls are the pool's own water, and
-    // light in them picks up its colour (river foam goes the colour of the mud).
-    vec3 foamCol = vec3(0.56, 0.54, 0.47) * foamShade
+    // Its colour: light scattered back out of foam has crossed many bubble
+    // walls, a couple of cm of the pool's own water in all (FOAM_PATH), so it
+    // takes that water's absorption, here with the local silt: near-white
+    // cream in the algae water (reference/Videos/frames3 00049), brown in
+    // mud (frames2 00041), white in clean water.
+    const float FOAM_PATH = 0.02;
+    vec3 aHere = woA + woSiltA * siltHere;
+    vec3 foamCol = 0.58 * exp(-aHere * FOAM_PATH) * foamShade
                  * 0.31830989 * (uSunColor * (ndlF * sunVis) + uSkyIrr);
-    col = mix(col, foamCol, foam);
+    // Under a scum mat: air surfacing beneath it stays trapped under the
+    // mat or merges into it, so little open foam shows, and what does is
+    // seen through the scum (its colour). Without this, fast-wading lace lay
+    // over the scum as a pale cracked network (user session 14-12-47).
+    float underMat = smoothstep(0.1, 0.6, filmC);
+    foamCol = mix(foamCol, foamCol * filmT * filmT + filmR0 * 0.31830989 * (uSunColor * (ndlF * sunVis) + uSkyIrr), underMat);
+    col = mix(col, foamCol, foam * (1.0 - 0.8 * underMat));
   }
 
   if (uView == 8) { gl_FragColor = vec4(vec3(fres), 1.0); return; }

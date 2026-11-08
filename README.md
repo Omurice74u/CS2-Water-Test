@@ -26,20 +26,20 @@ Use a desktop browser on a real GPU (Edge, Chrome, Brave). Embedded preview pane
 | ` | On-screen telemetry: what the sim's shaders are doing, read off the GPU |
 | H | Save a session file (last 2 min of input + telemetry + camera + changed settings) to Downloads, for exact replay |
 
-Every setting in the panel has a ↺ reset button; "Reset all settings" is at the top. Any setting can also be set from the URL (`?secchi=1.4&look=Clean`); `view=` picks a debug view by name (`film`, `foam`, `silt`, `flow`, `oil`, `trace`, `rtrace`, `ao`, ...).
+Two panels: the water on the right (Look buttons Canal / Swamp / Mud / Clean, Surface clutter, Water optics, Wading & stirring, Wet stone), lighting and wind on the left (Light, Waves & wind, Scene & camera with the camera preset buttons, Simulation (advanced), Debug & performance). Only Surface clutter and Water optics start open; each folder remembers being opened or closed. Every setting has a ↺ reset button; "Reset all settings" is at the top right. Any setting can also be set from the URL (`?secchi=1.4&look=Clean`); `view=` picks a debug view by name (`film`, `foam`, `silt`, `flow`, `oil`, `trace`, `rtrace`, `ao`, ...).
 
 ## What's in it
 
 - **Waves**: a dispersive iWave height-field solver with shallow-water long waves, breaking, a turbulence field, a wading leg as a moving pressure source with a wake, breeze with gusts and shelter, fixed 90 Hz steps blended to the display.
 - **Light**: refraction and reflection traced against the scene (planar mirror + probe), exact Fresnel, a projected caustic volume (energy-audited to mean 1.0 per depth, with dispersion and forward-scatter blur), light reflected up onto posts and walls, sun penumbra that widens with distance (PCSS), Spencer-1995 glare.
-- **Water optics**: turbidity from the Secchi depth (Tyler, Kirk, Lee et al.), per-pixel silt stirred up by wading that settles out, looks: `Canal` (target), `Clearer`, `Clean` (inspection only).
+- **Water optics**: turbidity from the Secchi depth (Tyler, Kirk, Lee et al.), per-pixel silt stirred up by wading that settles out, looks: `Canal` (algae water, the default, moderate silt), `Swamp` (Canal with a deep silt bed and the algae scum on), `Mud` (mineral mud, between plain clay and iron-red: opaque orange-brown in sun, only the reflection left in shadow), `Clean` (inspection only).
 - **Stirring**: turbulent water swirls as well as flows: eddies at the sim's eddy size, slow ~30 cm eddies a wake leaves turning for seconds, and vortices shed to alternate sides behind a moving leg (Strouhal 0.2), as a divergence-free stream function carried by foam, film, silt, oil and leaves (leaves feel it averaged over their length). Silt moves with the column-mean velocity (short waves' sloshing averages out over the depth). Churned water loses its surface drift to eddy mixing (u'/l).
 - **Surface**: foam from air entrained by breaking, splashes, fast legs and waves slapping stone (surfaces over seconds, subtle by design), oil sheen by thin-film interference, floating leaves (maple, ovate and heart-shaped, 6-14 cm, decaying: speckled, veined, darker at the edges, with wet patches; gathered in drifts) and flecks.
 - **Stone**: procedural concrete, wet darkening, biofilm staining, meniscus, contact shading.
 
 ### Work in progress
 
-- **Algae film** is off by default (Surface clutter → "algae film (WIP)"). Its transport and wading response work; its look (clumps, colour variation, margins) is partway there. Open items: foam-film interaction (tint, shared coverage, light filtering), the water body reading very dark in the Canal look, distance roughness.
+- **Algae film** is off by default (Surface clutter → Algae film (WIP) → amount). Its transport and wading response work; its look (clumps, colour variation, margins) is partway there. Open items: foam-film interaction (tint, shared coverage, light filtering), the water body reading very dark in the Canal look, distance roughness.
 - **Next in the order of work**: light shafts (step 7), sharper caustics with a sub-grid filament layer, the pillar-caustics report.
 
 ### Future additions (not started)
@@ -76,13 +76,22 @@ Performance (now ~5.8 ms frame, ~3.7 ms water system; target 2 ms):
 | `scripts/leafclick.mjs` | Plants a leg on a floating leaf and logs that leaf's position every frame (it should slide off, not jump). Leaves are seeded the same on every load, so sessions replay against the same layout |
 | `scripts/leafdrift.mjs "Test Sessions/<file>.json"` | Replays a session tracking every leaf; reports leaf speeds away from the legs and the longest glides (how far leaves coast once the leg has passed, and how straight: 1 = a puck's slide) |
 | `scripts/sheet.mjs <outPrefix> <cols> <thumbW> files...` | Contact sheets of any images, e.g. frames extracted from a reference video with ffmpeg |
+| `scripts/leafclip.mjs "Test Sessions/<file>.json"` | Replays a session and measures how often and how far leaf segments dip under the drawn water (clipping) |
+| `scripts/maskflicker.mjs` | Tracks drifting flecks and measures how steady each one's shadow is in the light mask frame to frame (blinking shows as vanish/appear events) |
+| `scripts/leafoverlap.mjs ["Test Sessions/<file>.json"]` | Counts overlapping leaves/flecks (contact capsules) at spawn and during a replay (or 20 s of breeze) |
+| `scripts/guitest.mjs` | GUI regression: preset buttons, reset, session settings, remembered folders, URL overrides, console errors |
+| `scripts/filmdrift.mjs` | How fast the algae scum drifts with nobody wading, by density (reads the flow-carried coordinates) |
+| `scripts/wadetest.mjs <label> "<params>" [speed]` | A straight wade in world coordinates seen from a low camera (any camera works), for comparing wade styles in the final render |
+| `scripts/lookfilm.mjs` | The algae film each look lays down, at load and after switching with the look buttons (only Swamp should have any) |
+| `scripts/filmclear.mjs [speed] [params]` | How well one straight wade at a given speed clears full-coverage Swamp scum (concentration, share torn open, turbulence after) |
+| `scripts/filmboil.mjs [label] [params]` | Frame-to-frame change of a still Swamp scum view (dominated by ripples; only a coarse check for boiling) |
 | `scripts/timeseries.mjs`, `scripts/zoom.mjs`, `scripts/sample.mjs` | Luminance over time, captures while the camera moves, pixel sampling |
 
 `Test Sessions/` holds recorded sessions that reproduced past bugs; replay them after sim changes.
 
 ## Performance
 
-2560x1440, RTX 3060 Ti, stress scene, algae off: **~5.8 ms per frame**, of which the water system is ~3.7 ms (water shader 1.60, underwater light volume ~1.0 averaged at 768x576 slices / 448x336 grid (the finer slices remove the grid crosshatch in clean water; 512x384 saves ~0.5 ms), mirror 0.35, sim 0.48 including the stirring pass, refraction pass 0.29). Knobs in the View folder: "underwater light every N frames" (2), "refraction pass resolution" (0.5 x screen). The target is 2 ms; the ideas below list where the rest could come from.
+2560x1440, RTX 3060 Ti, stress scene, algae off: **~5.8 ms per frame** (6.6 ms with the algae scum on: the water shader goes 1.7 -> 2.5 ms, since the translucent scum no longer hides the reflection and refraction traces), of which the water system is ~3.7 ms (water shader 1.70, underwater light volume ~1.0 averaged at 768x576 slices / 448x336 grid (the finer slices remove the grid crosshatch in clean water; 512x384 saves ~0.5 ms), mirror 0.35, sim 0.48 including the stirring pass, refraction pass 0.29). Knobs in Debug & performance (left panel): "underwater light every N frames" (2), "refraction pass resolution" (0.5 x screen). The target is 2 ms; the ideas below list where the rest could come from.
 
 Follow-up noted: the underwater caustic pattern already fades where silt is stirred up (the unscattered share uses the local turbidity), but its forward-scatter blur width is pool-wide (listed under Future additions).
 
