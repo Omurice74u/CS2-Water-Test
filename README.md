@@ -1,6 +1,6 @@
 # Water testbed
 
-Vibecoded horsehit testbed in three.js for real-time water: bounded pools and flooded interiors, seen first person, near-still, turbid algae-laden water. The look aims to be physically based where it can be (energy-conserving light, measured optics, a real wave solver) and believable where cost demands. The techniques are meant to port to game engines (Unity, Godot); nothing here depends on three.js beyond the plumbing.
+Vibecoded horsehit in three.js for real-time water: bounded pools and flooded interiors, seen first person, near-still, turbid algae-laden water. The look aims to be physically based where it can be (energy-conserving light, measured optics, a real wave solver) and believable where cost demands. The techniques are meant to port to game engines (Unity, Godot); nothing here depends on three.js beyond the plumbing.
 
 `CLAUDE.md` holds the project rules and the physical constraints every change is checked against. `WATER-HANDOFF.md` and `principles.md` hold the research and design notes.
 
