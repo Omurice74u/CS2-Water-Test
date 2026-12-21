@@ -119,3 +119,7 @@ git tag v0.1-handoff && git push --tags
 ```
 
 `captures/` and `reference/` are ignored: captures are regenerable, and the reference photos are licensed (Unsplash / Unsplash+) and must not be redistributed.
+
+## Public website
+
+This project is deployed to GitHub Pages with the Vite build workflow in `.github/workflows/deploy.yml`. The published site is built from `dist/`.
